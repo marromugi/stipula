@@ -13,7 +13,7 @@ export default {
       return Response.redirect(url.href, 308);
     }
     const connections = connectionsFor(url.origin, store, env, (other, context) =>
-      appFor(store, connections.connected, env).fetch(other, env, context),
+      appFor(store, (connection) => connections.forget(connection), env).fetch(other, env, context),
     );
     return connections.fetch(request, ctx);
   },

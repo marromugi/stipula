@@ -201,6 +201,7 @@ const Connection = z
     domain: z.string().optional(),
     host: z.string(),
     allowedAt: Moment,
+    lastUsed: Moment,
   })
   .openapi("Connection", { description: "An agent that was let in" });
 export const Connections = z

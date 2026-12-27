@@ -4,7 +4,6 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { appFor } from "../src/app";
 import type { TaskStore } from "../src/store";
 import { sessionToken } from "../src/signin";
-import { nobody } from "./connected";
 
 let count = 0;
 let store: DurableObjectStub<TaskStore>;
@@ -12,7 +11,7 @@ let app: ReturnType<typeof appFor>;
 let developer: string;
 beforeEach(async () => {
   store = exports.TaskStore.getByName(`app-${count++}`);
-  app = appFor(store, nobody, env);
+  app = appFor(store, () => Promise.resolve(), env);
   developer = await sessionToken(env.SESSION_SECRET);
 });
 

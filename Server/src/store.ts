@@ -20,6 +20,7 @@ export type Asking = {
   /** Where the access is sent. */
   host: string;
 };
+export type Connection = Asking & { allowedAt: number; lastUsed: number };
 export type AskingWithCode = Asking & {
   /** Shown on both screens, so that the developer lets in the one they are looking at. */
   code: string;
@@ -136,6 +137,8 @@ type Claim = {
 type Started = { claim: number; task: Task; overlaps: Holder[]; unread: Event[] };
 
 const ASKING_MILLISECONDS = 10 * 60 * 1000;
+/** An access nobody uses ends by itself. */
+export const IDLE_MILLISECONDS = 90 * 24 * 60 * 60 * 1000;
 const MOST_ASKING = 20;
 const DEVELOPER = "developer";
 const isOver = ({ state }: Task) => state === "done" || state === "dropped";
@@ -276,12 +279,19 @@ export class TaskStore extends DurableObject {
   /** Who asks can be anyone, so only the last few are kept, and each for a short while. */
   askToConnect({ id, name, domain, host }: Asking): { code: string } {
     return this.write(() => {
-      const code = String(crypto.getRandomValues(new Uint32Array(1))[0] ?? 0)
-        .slice(-4)
-        .padStart(4, "0");
-      this.forgetAsking();
       this.sql.exec(
-        "INSERT INTO connections (id, name, domain, host, code, askedAt) VALUES (?, ?, ?, ?, ?, ?)",
+        "DELETE FROM asking WHERE state = 'waiting' AND rowid NOT IN (SELECT rowid FROM asking WHERE state = 'waiting' ORDER BY rowid DESC LIMIT ?)",
+        MOST_ASKING - 1,
+      );
+      const used = new Set(this.listAsking().map((other) => other.code));
+      let code: string;
+      do
+        code = String(crypto.getRandomValues(new Uint32Array(1))[0])
+          .slice(-4)
+          .padStart(4, "0");
+      while (used.has(code));
+      this.sql.exec(
+        "INSERT INTO asking (id, name, domain, host, code, askedAt) VALUES (?, ?, ?, ?, ?, ?)",
         id,
         name,
         domain,
@@ -289,23 +299,19 @@ export class TaskStore extends DurableObject {
         code,
         Date.now(),
       );
-      this.sql.exec(
-        "DELETE FROM connections WHERE rowid NOT IN (SELECT rowid FROM connections ORDER BY rowid DESC LIMIT ?)",
-        MOST_ASKING,
-      );
       return { code };
     });
   }
   listAsking(): AskingWithCode[] {
     this.forgetAsking();
     return this.all<AskingWithCode>(
-      "SELECT id, name, domain, host, code, askedAt FROM connections WHERE state = 'waiting' ORDER BY rowid",
+      "SELECT id, name, domain, host, code, askedAt FROM asking WHERE state = 'waiting' ORDER BY rowid",
     );
   }
   settleAsking(id: string, state: "allowed" | "refused"): Yes | No<"notFound"> {
     this.forgetAsking();
     const settled = this.all(
-      "UPDATE connections SET state = ? WHERE id = ? AND state = 'waiting' RETURNING id",
+      "UPDATE asking SET state = ? WHERE id = ? AND state = 'waiting' RETURNING id",
       state,
       id,
     );
@@ -314,15 +320,48 @@ export class TaskStore extends DurableObject {
   askingState(id: string): "waiting" | "allowed" | "refused" | "gone" {
     this.forgetAsking();
     type Row = { state: "waiting" | "allowed" | "refused" };
-    return this.first<Row>("SELECT state FROM connections WHERE id = ?", id)?.state ?? "gone";
+    return this.first<Row>("SELECT state FROM asking WHERE id = ?", id)?.state ?? "gone";
   }
-  /** What the developer said, which counts once. */
-  takeAsking(id: string): "waiting" | "allowed" | "refused" | "gone" {
+  /** Lets in the one the developer allowed, as it was shown to them. An allowance counts once. */
+  letIn(asking: string): Yes<{ connection: string }> | No<"notAllowed"> {
     return this.write(() => {
-      const state = this.askingState(id);
-      if (state !== "waiting") this.sql.exec("DELETE FROM connections WHERE id = ?", id);
-      return state;
+      this.forgetAsking();
+      const allowed = this.first<Asking>(
+        "DELETE FROM asking WHERE id = ? AND state = 'allowed' RETURNING id, name, domain, host",
+        asking,
+      );
+      if (!allowed) return no("notAllowed");
+      const connection = crypto.randomUUID();
+      this.sql.exec(
+        "INSERT INTO connections (id, name, domain, host, allowedAt, lastUsed) VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+        connection,
+        allowed.name,
+        allowed.domain,
+        allowed.host,
+        Date.now(),
+      );
+      return { ok: true, connection };
     });
+  }
+  listConnections(): Connection[] {
+    this.sql.exec("DELETE FROM connections WHERE lastUsed <= ?", Date.now() - IDLE_MILLISECONDS);
+    return this.all<Connection>("SELECT * FROM connections ORDER BY rowid");
+  }
+  /** Asked for each request an agent makes, so that an access that was ended is over at once. */
+  useConnection(id: string): boolean {
+    const now = Date.now();
+    const used = this.all(
+      "UPDATE connections SET lastUsed = ? WHERE id = ? AND lastUsed > ? RETURNING id",
+      now,
+      id,
+      now - IDLE_MILLISECONDS,
+    );
+    return used.length > 0;
+  }
+  endConnection(id: string): Yes | No<"notFound"> {
+    return this.all("DELETE FROM connections WHERE id = ? RETURNING id", id).length > 0
+      ? { ok: true }
+      : no("notFound");
   }
 
   // What a session does.
@@ -620,7 +659,7 @@ export class TaskStore extends DurableObject {
     );
   }
   private forgetAsking(): void {
-    this.sql.exec("DELETE FROM connections WHERE askedAt <= ?", Date.now() - ASKING_MILLISECONDS);
+    this.sql.exec("DELETE FROM asking WHERE askedAt <= ?", Date.now() - ASKING_MILLISECONDS);
   }
   private task = (id: string) => this.first<Task>("SELECT * FROM tasks WHERE id = ?", id);
   private claim = (id: number) => this.first<Claim>("SELECT * FROM claims WHERE id = ?", id);

@@ -59,7 +59,7 @@ export const MIGRATIONS = [
     kind TEXT NOT NULL CHECK (kind IN ('direction', 'approval')),
     decision INTEGER REFERENCES decisions
   ) STRICT;
-  CREATE TABLE connections (
+  CREATE TABLE asking (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     domain TEXT,
@@ -67,6 +67,14 @@ export const MIGRATIONS = [
     code TEXT NOT NULL,
     askedAt INTEGER NOT NULL,
     state TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'allowed', 'refused'))
+  ) STRICT;
+  CREATE TABLE connections (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    domain TEXT,
+    host TEXT NOT NULL,
+    allowedAt INTEGER NOT NULL,
+    lastUsed INTEGER NOT NULL
   ) STRICT;
   CREATE TABLE events (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,

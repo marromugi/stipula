@@ -5,7 +5,6 @@ import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { routePath } from "hono/route";
 import { z } from "zod";
-import type { Connected } from "./connect";
 import {
   Answered,
   AnswerInput,
@@ -80,7 +79,8 @@ const security = [{ session: [] }];
 /** What the developer does, from the iPhone. */
 export function appFor(
   store: DurableObjectStub<TaskStore>,
-  connected: Connected,
+  /** Lets go of what is kept for a connection that was ended. */
+  forget: (connection: string) => Promise<void>,
   {
     APPLE_CLIENT_ID,
     DEVELOPER_APPLE_ID,
@@ -400,7 +400,7 @@ export function appFor(
       responses: { 200: json("The agents that ask, and those let in", Connections), ...always },
     }),
     async (c) => {
-      const [asking, allowed] = await Promise.all([store.listAsking(), connected.list()]);
+      const [asking, allowed] = await Promise.all([store.listAsking(), store.listConnections()]);
       return c.json(present({ asking, allowed }), 200);
     },
   );
@@ -430,10 +430,13 @@ export function appFor(
       description: "The agent has no access from then on.",
       security,
       request: onConnection,
-      responses: { 204: done, ...always },
+      responses: { 204: done, ...always, ...notFound },
     }),
     async (c) => {
-      await connected.end(c.req.valid("param").connection);
+      const { connection } = c.req.valid("param");
+      const ended = await store.endConnection(connection);
+      if (!ended.ok) return c.json(problem(ended.why), 404);
+      await forget(connection);
       return c.body(null, 204);
     },
   );

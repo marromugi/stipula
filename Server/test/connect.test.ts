@@ -1,7 +1,7 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { sessionToken } from "../src/signin";
 
@@ -11,6 +11,10 @@ const VERIFIER = "a-made-up-verifier-that-is-long-enough-for-pkce";
 let developer: string;
 beforeEach(async () => {
   developer = await sessionToken(env.SESSION_SECRET);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 const send = (path: string, init?: RequestInit) =>
@@ -24,7 +28,16 @@ const asDeveloper = async (method: string, path: string) => {
 };
 const Listed = z.object({
   asking: z.array(z.object({ id: z.string(), code: z.string(), name: z.string() })),
-  allowed: z.array(z.object({ id: z.string(), name: z.string(), allowedAt: z.number() })),
+  allowed: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      allowedAt: z.number(),
+      lastUsed: z.number(),
+      domain: z.string().optional(),
+      host: z.string(),
+    }),
+  ),
 });
 const listed = async () => Listed.parse((await asDeveloper("GET", "/v1/connections")).body);
 const store = () => exports.TaskStore.getByName("mine");
@@ -44,11 +57,11 @@ const register = async (name = "Agent") => {
 const base64url = (bytes: ArrayBuffer) =>
   new Uint8Array(bytes).toBase64({ alphabet: "base64url", omitPadding: true });
 /** Opens the page in a browser of its own. */
-const open = async (client: string, language = "en") => {
+const open = async (client: string, language = "en", back = BACK) => {
   const query = new URLSearchParams({
     response_type: "code",
     client_id: client,
-    redirect_uri: BACK,
+    redirect_uri: back,
     state: "a state",
     code_challenge_method: "S256",
     code_challenge: base64url(
@@ -186,6 +199,7 @@ it("lets nobody else in on the developer's yes", async () => {
   expect((await goOn({ handle: mine.id, cookie: mine.cookie })).status).toBe(400);
   // Even with the handle, another browser has no use for it.
   expect((await goOn({ handle: mine.handle, cookie: other.cookie })).status).toBe(400);
+  expect((await goOn(mine)).status).toBe(302);
 });
 
 it("tells an agent that it was refused", async () => {
@@ -223,11 +237,15 @@ it("ends the access of one agent, and of no other", async () => {
 it("keeps only the last who asked, and only for ten minutes", async () => {
   const client = await register();
   const pages = [];
+  const early = await open(client);
+  await asDeveloper("POST", `/v1/connections/${early.id}/allow`);
   for (let at = 0; at < 21; at++) pages.push(await open(client));
-  const asking = (await listed()).asking.map(({ id }) => id);
-  expect(asking).toEqual(pages.slice(1).map(({ id }) => id));
+  const { asking } = await listed();
+  expect(asking.map(({ id }) => id)).toEqual(pages.slice(1).map(({ id }) => id));
+  expect(new Set(asking.map(({ code }) => code)).size).toBe(20);
+  expect((await goOn(early)).status).toBe(302);
   await runInDurableObject(store(), (_, { storage }) => {
-    storage.sql.exec("UPDATE connections SET askedAt = askedAt - 600000");
+    storage.sql.exec("UPDATE asking SET askedAt = askedAt - 600000");
   });
   const last = pages.at(-1);
   if (!last) throw new Error("No page was opened");
@@ -236,11 +254,124 @@ it("keeps only the last who asked, and only for ten minutes", async () => {
   expect((await goOn(last)).status).toBe(400);
 });
 
-it("shows what an agent calls itself as words, whatever is in them", async () => {
-  const { page } = await open(await register(`<img src=x onerror="alert(1)">${"n".repeat(300)}`));
+it("shows what an agent calls itself as words, short and with nothing hidden in them", async () => {
+  const shown = async (name: string) => {
+    const { page } = await open(await register(name));
+    return { page, name: (await listed()).asking.at(-1)?.name };
+  };
+  const { page } = await shown('<img src=x onerror="alert(1)">');
   expect(page).not.toContain("<img");
   expect(page).toContain("&#60;img");
-  expect((await listed()).asking.at(-1)?.name).toHaveLength(200);
+  expect((await shown("Cl\u202eau\u200bde\n\n\u0000 1")).name).toBe("Claude 1");
+  expect((await shown("\ud83d")).name).toBe("agent.example.com");
+  expect((await shown("😀".repeat(100))).name).toBe("😀".repeat(60));
+});
+
+it("keeps no more of an agent than it needs", async () => {
+  const response = await send("/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ client_name: "n".repeat(5000), redirect_uris: [BACK] }),
+  });
+  expect(response.status).toBe(400);
+});
+
+it("ends an access at once, whatever its tokens are kept as", async () => {
+  const { access_token: token } = await letIn("Kept");
+  expect((await mcp(token)).status).toBe(200);
+  const kept = (await store().listConnections()).find(({ name }) => name === "Kept");
+  // Only the store is told, as when a refresh under way brings the tokens back.
+  await store().endConnection(kept?.id ?? "");
+  const refused = await mcp(token);
+  expect(refused.status).toBe(401);
+  expect(refused.headers.get("www-authenticate")).toContain("resource_metadata=");
+});
+
+it("ends an access nobody used for 90 days", async () => {
+  const { access_token: token } = await letIn("Idle");
+  const age = (days: number) =>
+    runInDurableObject(store(), (_, { storage }) => {
+      storage.sql.exec("UPDATE connections SET lastUsed = ?", Date.now() - days * 86_400_000);
+    });
+  await age(89);
+  expect((await mcp(token)).status).toBe(200);
+  expect((await listed()).allowed.find(({ name }) => name === "Idle")?.lastUsed).toBeGreaterThan(
+    Date.now() - 60_000,
+  );
+  await age(91);
+  expect((await mcp(token)).status).toBe(401);
+  expect((await listed()).allowed).toEqual([]);
+});
+
+it("shows the checked domain of an agent that says who it is by an address, as it was when allowed", async () => {
+  const address = "https://agent.example.com/about.json";
+  let name = "Harmless";
+  vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+    Promise.resolve(
+      Response.json(
+        {
+          client_id: address,
+          client_name: name,
+          redirect_uris: [BACK, "http://localhost/back"],
+          token_endpoint_auth_method: "none",
+        },
+        { headers: { "cache-control": "no-store" } },
+      ),
+    ),
+  );
+  const page = await open(address);
+  expect(page.page).toContain("Published by <b>agent.example.com</b>");
+  expect(page.page).not.toContain("on this computer");
+  await asDeveloper("POST", `/v1/connections/${page.id}/allow`);
+  name = "Another";
+  const tokens = await redeem(address, await goOn(page));
+  expect((await mcp(tokens.access_token)).status).toBe(200);
+  expect((await listed()).allowed.at(-1)).toMatchObject({
+    name: "Harmless",
+    domain: "agent.example.com",
+    host: "agent.example.com",
+  });
+  const elsewhere = await open(address);
+  await asDeveloper("POST", `/v1/connections/${elsewhere.id}/allow`);
+  await redeem(address, await goOn(elsewhere));
+  expect((await mcp(tokens.access_token)).status).toBe(200);
+  const local = await open(address, "en", "http://localhost:3118/back");
+  expect(local.page).toContain("This gives access to an app on this computer.");
+});
+
+it("gives no two that wait the same number, and lets in none that is not allowed", async () => {
+  await runInDurableObject(store(), (tasks) => {
+    const numbers = [7, 7, 8];
+    vi.spyOn(crypto, "getRandomValues").mockImplementation((array) => {
+      if (array instanceof Uint32Array) array[0] = numbers.shift() ?? 9;
+      return array;
+    });
+    const asking = { name: "Agent", domain: null, host: "agent.example.com" };
+    expect(tasks.askToConnect({ ...asking, id: "one" })).toEqual({ code: "0007" });
+    expect(tasks.askToConnect({ ...asking, id: "two" })).toEqual({ code: "0008" });
+    expect(tasks.letIn("one")).toEqual({ ok: false, why: "notAllowed" });
+  });
+});
+
+it("takes nothing for a page's word that is not", async () => {
+  const bodies: [string, string][] = [
+    ["application/json", "{}"],
+    ["multipart/form-data", "handle"],
+    ["application/x-www-form-urlencoded", ""],
+  ];
+  for (const [type, body] of bodies) {
+    const headers = { "content-type": type };
+    expect((await send("/authorize", { method: "POST", headers, body })).status).toBe(400);
+  }
+  expect((await send("/authorize", { method: "POST" })).status).toBe(400);
+  const page = await open(await register());
+  await asDeveloper("POST", `/v1/connections/${page.id}/allow`);
+  const mislabelled = await send("/authorize", {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: page.cookie },
+    body: new URLSearchParams({ handle: page.handle }).toString(),
+  });
+  expect(mislabelled.status).toBe(400);
 });
 
 it("speaks Japanese to a browser that asks for it first", async () => {
@@ -249,7 +380,15 @@ it("speaks Japanese to a browser that asks for it first", async () => {
   expect(await page("en-US,ja;q=0.9")).toContain('<html lang="en">');
 });
 
-it("sends no one anywhere for an agent it does not know", async () => {
+it("sends no one anywhere for an agent it does not know, and back what one asks wrongly", async () => {
+  const wrong = new URLSearchParams({
+    response_type: "code",
+    client_id: await register(),
+    redirect_uri: BACK,
+    state: "a state",
+  });
+  const back = await send(`/authorize?${wrong.toString()}`);
+  expect(back.headers.get("location")).toMatch(/^https:\/\/agent\.example\.com\/back\?error=/);
   const query = `response_type=code&client_id=nobody&redirect_uri=${encodeURIComponent(BACK)}`;
   const answer = await send(`/authorize?${query}`);
   expect(answer.status).toBe(400);

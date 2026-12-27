@@ -1550,13 +1550,20 @@
             "minimum": 0,
             "format": "int64",
             "description": "Milliseconds since 1970"
+          },
+          "lastUsed": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64",
+            "description": "Milliseconds since 1970"
           }
         },
         "required": [
           "id",
           "name",
           "host",
-          "allowedAt"
+          "allowedAt",
+          "lastUsed"
         ],
         "description": "An agent that was let in"
       }
@@ -3039,6 +3046,16 @@
           },
           "401": {
             "description": "Sign in again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such thing",
             "content": {
               "application/json": {
                 "schema": {
