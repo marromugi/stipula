@@ -63,6 +63,8 @@ struct QuestionView: View {
       }
     }
     .navigationTitle(words("Question"))
-    .navigationBarTitleDisplayMode(.inline)
+    #if os(iOS)
+      .navigationBarTitleDisplayMode(.inline)
+    #endif
   }
 }

@@ -25,6 +25,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.marromugi.stipula
+        # The package has a module named Stipula.
+        PRODUCT_MODULE_NAME: StipulaApp
         TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_ENTITLEMENTS: App/Stipula.entitlements
         MARKETING_VERSION: "0.1.0"

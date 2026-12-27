@@ -26,16 +26,11 @@ struct TaskView: View {
       }
     }
     .navigationTitle(task)
-    .navigationBarTitleDisplayMode(.inline)
+    #if os(iOS)
+      .navigationBarTitleDisplayMode(.inline)
+    #endif
     .task(id: task) { await read() }
     .refreshable { await read() }
-    .confirmationDialog(
-      words("Drop this task?"), isPresented: $isDropping, titleVisibility: .visible
-    ) {
-      Button(words("Drop"), role: .destructive) { change { await desk.drop(task) } }
-    } message: {
-      Text(words("It ends undone, and whoever is on it is taken off."))
-    }
   }
 
   @ViewBuilder private func sections(of reading: TaskReading) -> some View {
@@ -58,6 +53,13 @@ struct TaskView: View {
           Button(words("Accept")) { change { await desk.accept(task) } }
         }
         Button(words("Drop"), role: .destructive) { isDropping = true }
+          .confirmationDialog(
+            words("Drop this task?"), isPresented: $isDropping, titleVisibility: .visible
+          ) {
+            Button(words("Drop"), role: .destructive) { change { await desk.drop(task) } }
+          } message: {
+            Text(words("It ends undone, and whoever is on it is taken off."))
+          }
       }
       .disabled(desk.busy.contains(.task(task)))
     }

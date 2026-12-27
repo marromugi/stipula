@@ -1,7 +1,7 @@
 import Observation
 
 /// Where the token of a signed-in person is kept.
-package protocol TokenStore {
+package protocol TokenStore: Sendable {
   func read() -> String?
   func save(_ token: String)
   func clear()

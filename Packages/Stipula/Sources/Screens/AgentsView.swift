@@ -4,7 +4,6 @@ import SwiftUI
 struct AgentsView: View {
   let desk: Desk
   let signOut: () -> Void
-  @State private var ending: Connection?
 
   var body: some View {
     List {
@@ -15,9 +14,7 @@ struct AgentsView: View {
             AgentOrigin(domain: connection.domain, host: connection.host)
             Text(words("Last used \(Date(milliseconds: connection.lastUsed).ago)"))
               .font(.caption).foregroundStyle(.secondary)
-            Button(words("End access"), role: .destructive) { ending = connection }
-              .buttonStyle(.bordered)
-              .disabled(desk.busy.contains(.connection(connection.id)))
+            EndButton(connection: connection, desk: desk)
           }
           .padding(.vertical, 4)
         }
@@ -36,18 +33,24 @@ struct AgentsView: View {
     }
     .navigationTitle(words("Agents"))
     .refreshable { await desk.refresh() }
-    .confirmationDialog(
-      words("End this agent’s access?"),
-      isPresented: .init {
-        ending != nil
-      } set: {
-        if !$0 { ending = nil }
-      },
-      titleVisibility: .visible, presenting: ending
-    ) { connection in
-      Button(words("End access"), role: .destructive) { Task { await desk.end(connection) } }
-    } message: { _ in
-      Text(words("It has to ask you again to come back."))
-    }
+  }
+}
+
+private struct EndButton: View {
+  let connection: Connection
+  let desk: Desk
+  @State private var isEnding = false
+
+  var body: some View {
+    Button(words("End access"), role: .destructive) { isEnding = true }
+      .buttonStyle(.bordered)
+      .disabled(desk.busy.contains(.connection(connection.id)))
+      .confirmationDialog(
+        words("End this agent’s access?"), isPresented: $isEnding, titleVisibility: .visible
+      ) {
+        Button(words("End access"), role: .destructive) { Task { await desk.end(connection) } }
+      } message: {
+        Text(words("It has to ask you again to come back."))
+      }
   }
 }

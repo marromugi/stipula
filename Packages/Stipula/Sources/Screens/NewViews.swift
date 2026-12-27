@@ -47,7 +47,10 @@ struct NewProjectView: View {
       TextField(words("Name"), text: $name)
       Section {
         TextField(words("ID"), text: $id)
-          .textInputAutocapitalization(.never).autocorrectionDisabled()
+          .autocorrectionDisabled()
+          #if os(iOS)
+            .textInputAutocapitalization(.never)
+          #endif
       } footer: {
         Text(
           words(
@@ -86,7 +89,9 @@ private struct AddingButtons: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .navigationBarTitleDisplayMode(.inline)
+      #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+      #endif
       .safeAreaInset(edge: .bottom) {
         if let trouble {
           Text("\(trouble.title)\n\(trouble.advice)")

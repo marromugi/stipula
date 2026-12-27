@@ -56,8 +56,12 @@ private struct TroubleView: View {
       Text(trouble.advice).font(.subheadline).foregroundStyle(.secondary)
       if case .notYours(let person) = trouble {
         Text(person).font(.footnote.monospaced()).textSelection(.enabled)
-        Button(words("Copy"), systemImage: "doc.on.doc") { UIPasteboard.general.string = person }
-          .buttonStyle(.bordered)
+        Button(words("Copy"), systemImage: "doc.on.doc") {
+          #if os(iOS)
+            UIPasteboard.general.string = person
+          #endif
+        }
+        .buttonStyle(.bordered)
       }
     }
     .multilineTextAlignment(.center)

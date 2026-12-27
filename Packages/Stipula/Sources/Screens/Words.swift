@@ -2,7 +2,9 @@ import Foundation
 import Stipula
 
 /// The words of the app, in the person's language. scripts/check-words sees that each has a translation.
-func words(_ key: String.LocalizationValue) -> String { String(localized: key, bundle: .module) }
+nonisolated func words(_ key: String.LocalizationValue) -> String {
+  String(localized: key, bundle: .module)
+}
 
 extension Trouble {
   var title: String {
