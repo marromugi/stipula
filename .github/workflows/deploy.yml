@@ -1,0 +1,38 @@
+name: Deploy
+
+# main goes to the one server there is. Started by hand to give it a DEVELOPER_APPLE_ID that was just set.
+on:
+  push:
+    branches: [main]
+    paths: [Server/**, .github/workflows/deploy.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, so that a push never lands on a newer one.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env: { CF_SEND_TELEMETRY: "false" }
+    defaults: { run: { working-directory: Server } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with: { package_json_file: Server/package.json }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: Server/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test
+      - run: pnpm exec cf build
+      - run: ../scripts/deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          DEVELOPER_APPLE_ID: ${{ secrets.DEVELOPER_APPLE_ID }}

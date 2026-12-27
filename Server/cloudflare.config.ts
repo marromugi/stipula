@@ -14,7 +14,7 @@ export default defineConfig({
     env: {
       OAUTH_KV: bindings.kv(),
       APPLE_CLIENT_ID: bindings.text<string>("com.marromugi.stipula"),
-      // Nobody gets in until it is set: the first deploy, which needs a value, gives it "not set yet". Whoever is refused is told their own.
+      // Nobody gets in until it is set: until then `scripts/deploy` gives it "not set yet". Whoever is refused is told their own.
       DEVELOPER_APPLE_ID: bindings.secret(),
       SESSION_SECRET: bindings.secret(),
     },
