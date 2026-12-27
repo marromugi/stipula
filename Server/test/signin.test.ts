@@ -20,10 +20,18 @@ const pair = () =>
   );
 const jwk = async (key: CryptoKey) => {
   const part = z.string().optional();
-  const parts = z.object({ n: part, e: part, d: part, p: part, q: part, dp: part, dq: part, qi: part });
+  const parts = z.object({
+    n: part,
+    e: part,
+    d: part,
+    p: part,
+    q: part,
+    dp: part,
+    dq: part,
+    qi: part,
+  });
   const made = parts.parse(await crypto.subtle.exportKey("jwk", key));
   return { ...made, kty: "RSA", kid: "made-up", alg: "RS256" };
-};
 };
 
 let count = 0;
@@ -103,7 +111,9 @@ it("takes only its own tokens, while they last", async () => {
   expect(await reach(await vouched())).toBe(401);
   expect(await reach("not a token")).toBe(401);
   // Its claims are null.
-  expect(await reach(`${btoa('{"alg":"HS256","typ":"JWT"}').replaceAll("=", "")}.bnVsbA.e30`)).toBe(401);
+  expect(await reach(`${btoa('{"alg":"HS256","typ":"JWT"}').replaceAll("=", "")}.bnVsbA.e30`)).toBe(
+    401,
+  );
   expect((await app.request("/v1/projects")).status).toBe(401);
 });
 
