@@ -1,0 +1,201 @@
+import { runInDurableObject } from "cloudflare:test";
+import { exports } from "cloudflare:workers";
+import { beforeEach, expect, it, vi } from "vitest";
+import { appFor } from "../src/app";
+import type { Ledger } from "../src/ledger";
+
+let count = 0;
+let ledger: DurableObjectStub<Ledger>;
+let app: ReturnType<typeof appFor>;
+beforeEach(() => {
+  ledger = exports.Ledger.getByName(`app-${count++}`);
+  app = appFor(ledger, (request) =>
+    Promise.resolve(request.headers.get("authorization") === "Bearer developer"),
+  );
+});
+
+/** The status, with what came back when anything did. */
+const send = async (method: string, path: string, body?: unknown, token = "developer") => {
+  const response = await app.request(path, {
+    method,
+    headers: {
+      authorization: `Bearer ${token}`,
+      ...(body !== undefined && { "content-type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const said = await response.text();
+  return said === "" ? [response.status] : [response.status, JSON.parse(said) as unknown];
+};
+const words = { title: "Sort the list", words: "Newest first" };
+const start = async () => {
+  await send("POST", "/v1/projects", { id: "app", name: "App" });
+  await send("POST", "/v1/tasks", { project: "app", ...words });
+};
+const claim = async () => {
+  const session = { id: "first", place: "cloud", url: "https://example.com/first" };
+  await ledger.claimTask(session, { task: "app-1", branch: "sort", touches: ["src"] });
+};
+const holder = { claim: 1, session: "first", place: "cloud", branch: "sort" };
+
+it("does nothing for anyone but the developer, on any path", async () => {
+  await start();
+  const before = await ledger.history();
+  const paths = Object.entries(
+    app.getOpenAPI31Document({ openapi: "3.1.0", info: { title: "", version: "" } }).paths ?? {},
+  );
+  const all = paths.flatMap(([path, methods]) =>
+    Object.keys(methods).map((method) => ({ method: method.toUpperCase(), path })),
+  );
+  expect(all).toHaveLength(12);
+  for (const { method, path } of all) {
+    const at = path.replace("{task}", "app-1").replace("{question}", "1");
+    const body = method === "GET" ? undefined : {};
+    expect(await send(method, at, body, "someone")).toEqual([401, { code: "signedOut" }]);
+  }
+  expect(await ledger.history()).toEqual(before);
+});
+
+it("adds projects and tasks, and lists them", async () => {
+  await start();
+  const app1 = { id: "app", name: "App" };
+  expect(await send("POST", "/v1/projects", app1)).toEqual([409, { code: "taken" }]);
+  expect(await send("POST", "/v1/projects", { id: "other", name: "Other" })).toEqual([204]);
+  expect(await send("GET", "/v1/projects")).toEqual([
+    200,
+    { projects: [app1, { id: "other", name: "Other" }] },
+  ]);
+  const part = { project: "app", parent: "app-1", ...words };
+  expect(await send("POST", "/v1/tasks", part)).toEqual([201, { task: "app-2" }]);
+  expect(await send("POST", "/v1/tasks", { ...part, project: "other" })).toEqual([
+    404,
+    { code: "notFound" },
+  ]);
+  expect(await send("POST", "/v1/tasks", { project: "none", ...words })).toEqual([
+    404,
+    { code: "notFound" },
+  ]);
+  await claim();
+  const task = { id: "app-1", project: "app", parent: null, ...words, version: 1, state: "ready" };
+  expect(await send("GET", "/v1/tasks?project=app")).toMatchObject([
+    200,
+    { tasks: [{ task, holder, isAsked: false }, { task: { id: "app-2", parent: "app-1" } }] },
+  ]);
+  expect(await send("GET", "/v1/tasks?project=other")).toEqual([200, { tasks: [] }]);
+});
+
+it("changes a task from the version that was seen, and ends it", async () => {
+  await start();
+  const edit = { version: 1, title: "Sort", words: "Oldest first" };
+  expect(await send("PUT", "/v1/tasks/app-1", edit)).toEqual([204]);
+  expect(await send("PUT", "/v1/tasks/app-1", edit)).toEqual([409, { code: "changedSince" }]);
+  expect(await send("PUT", "/v1/tasks/app-9", edit)).toEqual([404, { code: "notFound" }]);
+  expect(await send("POST", "/v1/tasks/app-1/release")).toEqual([409, { code: "notHeld" }]);
+  await claim();
+  expect(await send("POST", "/v1/tasks/app-1/release")).toEqual([204]);
+  expect(await ledger.checkIn(1)).toMatchObject({ why: "ended" });
+  expect(await send("POST", "/v1/tasks/app-1/drop")).toEqual([204]);
+  expect(await send("POST", "/v1/tasks/app-1/drop")).toEqual([409, { code: "over" }]);
+  expect(await send("POST", "/v1/tasks/app-9/drop")).toEqual([404, { code: "notFound" }]);
+  expect(await send("GET", "/v1/tasks/app-1")).toMatchObject([
+    200,
+    { task: { title: "Sort", words: "Oldest first", version: 2, state: "dropped" } },
+  ]);
+  expect(await send("GET", "/v1/tasks/app-9")).toEqual([404, { code: "notFound" }]);
+});
+
+it("says yes to what a session proposed", async () => {
+  await start();
+  await ledger.proposeTask("first", { project: "app", ...words });
+  expect(await send("POST", "/v1/tasks/app-2/accept")).toEqual([204]);
+  expect(await send("POST", "/v1/tasks/app-2/accept")).toEqual([409, { code: "notProposed" }]);
+  expect(await send("POST", "/v1/tasks/app-9/accept")).toEqual([404, { code: "notFound" }]);
+  expect(await ledger.listTasks()).toMatchObject([{}, { id: "app-2", state: "ready" }]);
+});
+
+it("answers a question, and again only over the answer that was seen", async () => {
+  await start();
+  await claim();
+  const asked = {
+    words: "Order?",
+    options: ["Newest", "Oldest"],
+    recommended: 1,
+    kind: "approval",
+  } as const;
+  await ledger.ask(1, { ...asked, options: [...asked.options] });
+  expect(await send("GET", "/v1/questions")).toEqual([
+    200,
+    { questions: [{ id: 1, task: "app-1", ...asked, decision: null }] },
+  ]);
+  const path = "/v1/questions/1/answer";
+  expect(await send("PUT", path, { what: "Newest", standing: null })).toEqual([
+    200,
+    { decision: 1 },
+  ]);
+  expect(await send("GET", "/v1/questions")).toEqual([200, { questions: [] }]);
+  const again = { what: "Oldest", standing: null };
+  expect(await send("PUT", path, again)).toEqual([409, { code: "changedSince" }]);
+  expect(await send("PUT", path, { ...again, standing: 1 })).toEqual([200, { decision: 2 }]);
+  expect(await send("PUT", "/v1/questions/9/answer", again)).toEqual([404, { code: "notFound" }]);
+  expect(await send("GET", "/v1/tasks/app-1")).toMatchObject([
+    200,
+    {
+      holder,
+      decisions: [{ id: 2, what: "Oldest", source: "developer", replaces: 1 }],
+      questions: [{ decision: 2 }],
+    },
+  ]);
+});
+
+it("gives the history in parts", async () => {
+  await start();
+  await runInDurableObject(ledger, (_, { storage }) => {
+    storage.sql.exec(
+      `WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 999)
+       INSERT INTO events (at, writer, kind, task, detail) SELECT i, 'session:first', 'noted', 'app-1', '{"note":"n"}' FROM n`,
+    );
+  });
+  const events = await ledger.history(0, 2000);
+  expect(await send("GET", "/v1/history")).toEqual([
+    200,
+    { events: events.slice(0, 1000), isComplete: false },
+  ]);
+  expect(await send("GET", "/v1/history?after=1")).toEqual([
+    200,
+    { events: events.slice(1), isComplete: true },
+  ]);
+});
+
+it("takes only what openapi.json says", async () => {
+  await start();
+  const before = await ledger.history();
+  const invalid = [400, { code: "invalid" }];
+  expect(await send("POST", "/v1/projects", { id: "Not An Id", name: "App" })).toEqual(invalid);
+  expect(await send("POST", "/v1/tasks", { project: "app", title: " ", words: "W" })).toEqual(
+    invalid,
+  );
+  expect(await send("PUT", "/v1/tasks/app-1", words)).toEqual(invalid);
+  expect(await send("PUT", "/v1/questions/1/answer", { what: "Newest" })).toEqual(invalid);
+  expect(await send("GET", "/v1/tasks/nothing")).toEqual(invalid);
+  expect(await send("GET", "/v1/history?after=-1")).toEqual(invalid);
+  const large = { project: "app", title: "T", words: "w".repeat(300_000) };
+  expect(await send("POST", "/v1/tasks", large)).toEqual([413, { code: "tooLarge" }]);
+  expect(await send("GET", "/v1/other")).toEqual([404, { code: "notFound" }]);
+  const plain = await app.request("/v1/tasks", {
+    method: "POST",
+    headers: { authorization: "Bearer developer", "content-type": "text/plain" },
+    body: JSON.stringify({ project: "app", ...words }),
+  });
+  expect(plain.status).toBe(400);
+  expect(await ledger.history()).toEqual(before);
+});
+
+it("logs a bug by its kind, and tells nothing of what it said", async () => {
+  const log = vi.spyOn(console, "error").mockReturnValue();
+  await runInDurableObject(ledger, (_, { storage }) => {
+    storage.sql.exec("DROP TABLE questions");
+  });
+  expect(await send("GET", "/v1/questions")).toEqual([500, { code: "broken" }]);
+  const line = { event: "request_failed", path: "/v1/questions", error: "Error" };
+  expect(log.mock.calls).toEqual([[JSON.stringify(line)]]);
+});

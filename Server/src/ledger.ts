@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { MIGRATIONS } from "./schema";
 
+export type Project = { id: string; name: string };
 export type TaskState = "proposed" | "ready" | "done" | "dropped";
 export type Task = {
   id: string;
@@ -181,12 +182,18 @@ export class Ledger extends DurableObject {
       this.endClaim(DEVELOPER, id, "released by the developer") ? { ok: true } : no("notHeld"),
     );
   }
-  /** Answering again replaces the answer before, which stays in the history. */
-  answer(question: number, what: string): Yes<{ decision: number }> | No<"notFound" | "over"> {
+  /** `standing` is the decision the developer saw on the question, if any, so that an answer given since is not replaced unseen. */
+  answer(
+    question: number,
+    what: string,
+    standing: number | null = null,
+  ): Yes<{ decision: number }> | No<"notFound" | "over" | "changedSince"> {
     return this.write(() => {
-      const task = this.task(this.question(question)?.task ?? "");
+      const asked = this.question(question);
+      const task = asked && this.task(asked.task);
       if (!task) return no("notFound");
       if (isOver(task)) return no("over");
+      if (asked.decision !== standing) return no("changedSince");
       return {
         ok: true,
         decision: this.newDecision(DEVELOPER, task.id, {
@@ -349,6 +356,9 @@ export class Ledger extends DurableObject {
 
   // What both read.
 
+  listProjects(): Project[] {
+    return this.all<Project>("SELECT id, name FROM projects ORDER BY rowid");
+  }
   listTasks(project?: string): (Task & { holder?: Holder; isAsked: boolean })[] {
     const holders = new Map(this.holders().map((holder) => [holder.task, holder]));
     const asked = new Set(this.openQuestions().map(({ task }) => task));
