@@ -96,9 +96,13 @@ it("keeps a change unread when the number read is another task's", async () => {
   const unread = [{ kind: "taskAdded" }, { kind: "taskEdited" }];
   expect(await call("check_in", { claim: 1, seen })).toMatchObject({ unread });
   const edit = (await ledger.readTask("app-1"))?.history.at(-1)?.seq;
+  await ledger.editTask("app-1", 2, { title: "Sort the list", words: "Newest first" });
+  expect(await call("check_in", { claim: 1, seen })).toMatchObject({
+    unread: [...unread, unread[1]],
+  });
   const added = (await ledger.readTask("app-1"))?.history[0]?.seq;
   expect(await call("check_in", { claim: 1, seen: added })).toMatchObject({
-    unread: [{ kind: "taskEdited" }],
+    unread: [unread[1], unread[1]],
   });
   const made = { claim: 1, what: "Use an index", why: "Faster" };
   expect(await call("record_decision", { ...made, seen: edit })).toMatchObject({ unread: [] });
