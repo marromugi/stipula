@@ -12,6 +12,81 @@
       }
     },
     "schemas": {
+      "SignedIn": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The bearer token of every other request"
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "invalid",
+              "signedOut",
+              "notFound",
+              "taken",
+              "over",
+              "changedSince",
+              "notProposed",
+              "notHeld",
+              "tooLarge",
+              "broken"
+            ]
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "NotYours": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "notYours"
+            ]
+          },
+          "person": {
+            "type": "string",
+            "description": "Who Apple says this is, for the developer to set as DEVELOPER_APPLE_ID"
+          }
+        },
+        "required": [
+          "code",
+          "person"
+        ]
+      },
+      "SignInInput": {
+        "type": "object",
+        "properties": {
+          "identityToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000,
+            "description": "The identity token from Sign in with Apple"
+          },
+          "nonce": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 200,
+            "description": "The value whose SHA-256, in hex, was given to Apple"
+          }
+        },
+        "required": [
+          "identityToken",
+          "nonce"
+        ]
+      },
       "Projects": {
         "type": "object",
         "properties": {
@@ -44,29 +119,6 @@
         "required": [
           "id",
           "name"
-        ]
-      },
-      "Problem": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "invalid",
-              "signedOut",
-              "notFound",
-              "taken",
-              "over",
-              "changedSince",
-              "notProposed",
-              "notHeld",
-              "tooLarge",
-              "broken"
-            ]
-          }
-        },
-        "required": [
-          "code"
         ]
       },
       "OpenTasks": {
@@ -1021,6 +1073,83 @@
     "parameters": {}
   },
   "paths": {
+    "/v1/sessions": {
+      "post": {
+        "operationId": "signIn",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignedIn"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match this document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Apple did not vouch for this token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Someone other than the developer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotYours"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request is over 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/projects": {
       "get": {
         "operationId": "listProjects",

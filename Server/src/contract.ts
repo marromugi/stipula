@@ -27,6 +27,35 @@ export const Problem = z
   .openapi("Problem");
 export type Problem = z.infer<typeof Problem>;
 
+export const SignInInput = z
+  .object({
+    identityToken: z
+      .string()
+      .min(1)
+      .max(8000)
+      .openapi({ description: "The identity token from Sign in with Apple" }),
+    nonce: z
+      .string()
+      .min(16)
+      .max(200)
+      .openapi({ description: "The value whose SHA-256, in hex, was given to Apple" }),
+  })
+  .openapi("SignInInput");
+export const SignedIn = z
+  .object({ token: z.string().openapi({ description: "The bearer token of every other request" }) })
+  .openapi("SignedIn");
+
+export const NotYours = z
+  .object({
+    code: z.literal("notYours"),
+    person: z
+      .string()
+      .openapi({
+        description: "Who Apple says this is, for the developer to set as DEVELOPER_APPLE_ID",
+      }),
+  })
+  .openapi("NotYours");
+
 export const ProjectId = z
   .string()
   .regex(/^[a-z][a-z0-9]{0,19}$/)

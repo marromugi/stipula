@@ -1,21 +1,22 @@
 import { runInDurableObject } from "cloudflare:test";
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { beforeEach, expect, it, vi } from "vitest";
 import { appFor } from "../src/app";
 import type { Ledger } from "../src/ledger";
+import { sessionToken } from "../src/signin";
 
 let count = 0;
 let ledger: DurableObjectStub<Ledger>;
 let app: ReturnType<typeof appFor>;
-beforeEach(() => {
+let developer: string;
+beforeEach(async () => {
   ledger = exports.Ledger.getByName(`app-${count++}`);
-  app = appFor(ledger, (request) =>
-    Promise.resolve(request.headers.get("authorization") === "Bearer developer"),
-  );
+  app = appFor(ledger, env);
+  developer = await sessionToken(env.SESSION_SECRET);
 });
 
 /** The status, with what came back when anything did. */
-const send = async (method: string, path: string, body?: unknown, token = "developer") => {
+const send = async (method: string, path: string, body?: unknown, token = developer) => {
   const response = await app.request(path, {
     method,
     headers: {
@@ -28,7 +29,7 @@ const send = async (method: string, path: string, body?: unknown, token = "devel
   return said === "" ? [response.status] : [response.status, JSON.parse(said) as unknown];
 };
 const raw = async (path: string, body: BodyInit, type?: string) => {
-  const headers = { authorization: "Bearer developer", ...(type && { "content-type": type }) };
+  const headers = { authorization: `Bearer ${developer}`, ...(type && { "content-type": type }) };
   return (await app.request(path, { method: "POST", headers, body })).status;
 };
 const words = { title: "Sort the list", words: "Newest first" };
@@ -48,9 +49,11 @@ it("does nothing for anyone but the developer, on any path", async () => {
   const paths = Object.entries(
     app.getOpenAPI31Document({ openapi: "3.1.0", info: { title: "", version: "" } }).paths ?? {},
   );
-  const all = paths.flatMap(([path, methods]) =>
-    Object.keys(methods).map((method) => ({ method: method.toUpperCase(), path })),
-  );
+  const all = paths
+    .flatMap(([path, methods]) =>
+      Object.keys(methods).map((method) => ({ method: method.toUpperCase(), path })),
+    )
+    .filter(({ path }) => path !== "/v1/sessions");
   expect(all).toHaveLength(12);
   for (const { method, path } of all) {
     const at = path.replace("{task}", "app-1").replace("{question}", "1");
