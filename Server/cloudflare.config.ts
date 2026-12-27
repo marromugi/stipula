@@ -6,10 +6,13 @@ export default defineConfig({
     name: "stipula",
     entrypoint,
     compatibilityDate: "2026-12-17",
+    // Without it, a client that says who it is by a URL could point the server at itself.
+    compatibilityFlags: ["global_fetch_strictly_public"],
     workersDev: true,
     previewUrls: false,
     exports: { TaskStore: exports.durableObject({ storage: "sqlite" }) },
     env: {
+      OAUTH_KV: bindings.kv(),
       APPLE_CLIENT_ID: bindings.text<string>("com.marromugi.stipula"),
       // Nobody gets in until it is set: the first deploy, which needs a value, gives it "not set yet". Whoever is refused is told their own.
       DEVELOPER_APPLE_ID: bindings.secret(),

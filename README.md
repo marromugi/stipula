@@ -19,6 +19,8 @@ scripts/check-public
 
 ## いまの状態
 
-`Server/src/store.ts` がタスクと、その担当、待ち、質問、決定、履歴を持つ。`Server/src/tools.ts` がエージェントの使う MCP の道具、`Server/src/app.ts` がアプリの使う HTTP の口。アプリの口は「Appleでサインイン」で入り、secret の `DEVELOPER_APPLE_ID` に入れた人だけを通す。MCP は、iPhone で許可する仕組みがまだないので、外からは呼べない。
+`Server/src/store.ts` がタスクと、その担当、待ち、質問、決定、履歴を持つ。`Server/src/tools.ts` がエージェントの使う MCP の道具、`Server/src/app.ts` がアプリの使う HTTP の口。アプリの口は「Appleでサインイン」で入り、secret の `DEVELOPER_APPLE_ID` に入れた人だけを通す。
+
+エージェントは `/mcp` に OAuth でつなぐ。つなぐ時に開くページに番号が出て、同じ番号のものを iPhone で許可すると入れる(`Server/src/connect.ts`)。
 
 アプリとの約束は `Server/openapi.json`。`Server/src/contract.ts` と `app.ts` から `pnpm openapi` で書き出し、Swift の通信のコードはここから生成する。手では直さない。

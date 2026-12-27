@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { appFor } from "../src/app";
 import { sessionToken } from "../src/signin";
+import { nobody } from "./connected";
 
 const NONCE = "a made-up nonce of the app";
 const APPLE = "https://appleid.apple.com";
@@ -39,7 +40,7 @@ let count = 0;
 let app: ReturnType<typeof appFor>;
 let apple: CryptoKeyPair;
 beforeEach(async () => {
-  app = appFor(exports.TaskStore.getByName(`signin-${count++}`), env);
+  app = appFor(exports.TaskStore.getByName(`signin-${count++}`), nobody, env);
   const made = await pair();
   if (!("privateKey" in made)) throw new Error("not a pair");
   apple = made;
@@ -109,7 +110,7 @@ it("lets nobody in while the developer is not set", async () => {
     { ...env, DEVELOPER_APPLE_ID: "not set yet" },
     missing,
   ]) {
-    app = appFor(exports.TaskStore.getByName("unset"), unset as Env);
+    app = appFor(exports.TaskStore.getByName("unset"), nobody, unset as Env);
     expect((await signIn(await vouched())).status).toBe(403);
   }
 });

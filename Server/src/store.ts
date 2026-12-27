@@ -12,6 +12,19 @@ export type Task = {
   version: number;
   state: TaskState;
 };
+/** An agent that asks to be let in. Only `domain` is checked: the name is what it says of itself. */
+export type Asking = {
+  id: string;
+  name: string;
+  domain: string | null;
+  /** Where the access is sent. */
+  host: string;
+};
+export type AskingWithCode = Asking & {
+  /** Shown on both screens, so that the developer lets in the one they are looking at. */
+  code: string;
+  askedAt: number;
+};
 type TaskInput = {
   project: string;
   parent?: string;
@@ -122,6 +135,8 @@ type Claim = {
 };
 type Started = { claim: number; task: Task; overlaps: Holder[]; unread: Event[] };
 
+const ASKING_MILLISECONDS = 10 * 60 * 1000;
+const MOST_ASKING = 20;
 const DEVELOPER = "developer";
 const isOver = ({ state }: Task) => state === "done" || state === "dropped";
 const isWithin = (path: string, folder: string) => asFolder(path).startsWith(asFolder(folder));
@@ -255,6 +270,58 @@ export class TaskStore extends DurableObject {
           settles: { question },
         }),
       };
+    });
+  }
+
+  /** Who asks can be anyone, so only the last few are kept, and each for a short while. */
+  askToConnect({ id, name, domain, host }: Asking): { code: string } {
+    return this.write(() => {
+      const code = String(crypto.getRandomValues(new Uint32Array(1))[0] ?? 0)
+        .slice(-4)
+        .padStart(4, "0");
+      this.forgetAsking();
+      this.sql.exec(
+        "INSERT INTO connections (id, name, domain, host, code, askedAt) VALUES (?, ?, ?, ?, ?, ?)",
+        id,
+        name,
+        domain,
+        host,
+        code,
+        Date.now(),
+      );
+      this.sql.exec(
+        "DELETE FROM connections WHERE rowid NOT IN (SELECT rowid FROM connections ORDER BY rowid DESC LIMIT ?)",
+        MOST_ASKING,
+      );
+      return { code };
+    });
+  }
+  listAsking(): AskingWithCode[] {
+    this.forgetAsking();
+    return this.all<AskingWithCode>(
+      "SELECT id, name, domain, host, code, askedAt FROM connections WHERE state = 'waiting' ORDER BY rowid",
+    );
+  }
+  settleAsking(id: string, state: "allowed" | "refused"): Yes | No<"notFound"> {
+    this.forgetAsking();
+    const settled = this.all(
+      "UPDATE connections SET state = ? WHERE id = ? AND state = 'waiting' RETURNING id",
+      state,
+      id,
+    );
+    return settled.length > 0 ? { ok: true } : no("notFound");
+  }
+  askingState(id: string): "waiting" | "allowed" | "refused" | "gone" {
+    this.forgetAsking();
+    type Row = { state: "waiting" | "allowed" | "refused" };
+    return this.first<Row>("SELECT state FROM connections WHERE id = ?", id)?.state ?? "gone";
+  }
+  /** What the developer said, which counts once. */
+  takeAsking(id: string): "waiting" | "allowed" | "refused" | "gone" {
+    return this.write(() => {
+      const state = this.askingState(id);
+      if (state !== "waiting") this.sql.exec("DELETE FROM connections WHERE id = ?", id);
+      return state;
     });
   }
 
@@ -551,6 +618,9 @@ export class TaskStore extends DurableObject {
         recommended: recommended ?? undefined,
       }),
     );
+  }
+  private forgetAsking(): void {
+    this.sql.exec("DELETE FROM connections WHERE askedAt <= ?", Date.now() - ASKING_MILLISECONDS);
   }
   private task = (id: string) => this.first<Task>("SELECT * FROM tasks WHERE id = ?", id);
   private claim = (id: number) => this.first<Claim>("SELECT * FROM claims WHERE id = ?", id);

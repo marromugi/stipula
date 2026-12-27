@@ -2,9 +2,10 @@ import { env, exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 import { appFor } from "../src/app";
 import written from "../openapi.json";
+import { nobody } from "./connected";
 
 it("is written in openapi.json as the server serves it", async () => {
-  const app = appFor(exports.TaskStore.getByName("openapi"), env);
+  const app = appFor(exports.TaskStore.getByName("openapi"), nobody, env);
   const served = await app.request("/openapi.json");
   await expect(`${JSON.stringify(await served.json(), undefined, 2)}\n`).toMatchFileSnapshot(
     "../openapi.json",
