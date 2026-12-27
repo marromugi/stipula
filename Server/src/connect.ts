@@ -218,7 +218,7 @@ const WORDS = {
   },
   ja: {
     title: (name: string) => `「<bdi>${name}</bdi>」を許可しますか?`,
-    how: "iPhoneでスティプラを開き、この番号のものを許可してください。",
+    how: "iPhoneでStipulaを開き、この番号のものを許可してください。",
     published: (domain: string) => `<b>${domain}</b>が公開しています。`,
     unchecked: "この名前は自分で名乗ったもので、確かめられていません。",
     goesTo: (host: string) => `アクセスは<b>${host}</b>に渡ります。`,

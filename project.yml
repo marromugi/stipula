@@ -33,6 +33,8 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: App/Info.plist
+        # App/InfoPlist.xcstrings has the same name in both languages: with it gone, iOS takes the app
+        # to speak English alone, and shows the words of the package in English too.
         INFOPLIST_KEY_CFBundleDisplayName: Stipula
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
