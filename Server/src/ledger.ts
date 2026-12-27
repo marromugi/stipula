@@ -91,7 +91,12 @@ const meets = (one: string, other: string) => {
   const b = asFolder(other);
   return a.startsWith(b) || b.startsWith(a);
 };
-const asFolder = (path: string) => `${path.replace(/\/+$/, "")}/`;
+const asFolder = (path: string) =>
+  path
+    .split("/")
+    .filter((part) => part !== "" && part !== ".")
+    .map((part) => `${part}/`)
+    .join("");
 const writerOf = (session: string) => `session:${session}`;
 
 /** The one place where tasks, who is on them, what was decided, and everything that happened are kept. */

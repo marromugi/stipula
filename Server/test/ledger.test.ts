@@ -117,6 +117,9 @@ describe("who is on a task", () => {
       ["first", ["src/list", "src/a.ts", "docs/"]],
     ]);
     expect(await overlapsOf(["src/listing", "src/a"])).toEqual([]);
+    expect(await overlapsOf(["docs/a.md"])).toEqual([["first", ["docs/"]]]);
+    for (const whole of [".", "/", "./"]) expect(await overlapsOf([whole])).toHaveLength(1);
+    expect(await overlapsOf(["./src//list"])).toEqual([["first", ["src/list"]]]);
   });
 
   it("is nobody after a release, by the session or by the developer", async () => {
