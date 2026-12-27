@@ -1,0 +1,102 @@
+The iPhone app, run once in Japanese and once in English
+========================================================
+
+Date: 2026-12-27, times in Japan. iOS Simulator, against a server on the same machine that holds made-up data only.
+The taps came from a UI test kept outside this repository. "Server" is what the server answered when asked at that step.
+Images: <name>-ja.png and <name>-en.png in this folder, all from these two runs.
+
+Commit and checks
+-----------------
+$ git rev-parse HEAD
+cc6b60faf53c2b3fee6c28f394a4e4b5e17d2654
+Debug build from nothing: succeeded. Swift warnings: 0. Other warnings: 1, from a build tool ("Metadata extraction skipped, no AppIntents.framework dependency found").
+swift test: Test run with 21 tests in 2 suites passed after 0.012 seconds.
+scripts/check-words, scripts/check-public, swift format lint --strict: pass
+
+Japanese
+--------
+20:36:18  Pressed Allow. A window asks about "Sample Agent" and shows its number. Server, before the window is answered: the request is waiting
+20:36:42  Pressed Allow in the window. Server: the request is allowed. The agent picked up its access and is in the list of agents. Server: allowed = Sample Agent
+20:37:00  The agent took a task and asked two questions. One agent that wants to connect and both questions are on the screen
+20:37:05  Pressed Refuse. The agent left the screen and the questions stayed. Server: the request is refused, asking = none, allowed = Sample Agent
+20:37:15  Opened a question, picked "自分で書いた表" and typed "春にもう一度見直す"
+20:37:17  Pressed Send. The screen went back to the list. Server, decisions on kitchen-1: "対応表は端末の中に置く", "自分で書いた表\n春にもう一度見直す"
+20:37:27  Picked an option in the other question (Send could be pressed: true). The agent then settled it. 4.3 s later the screen says that it is no longer open. Send can be pressed: false
+20:37:47  Opened the list of tasks. Server: kitchen-1 (ready) レシピの検索で、材料の名前の書き方が違っても見つかるようにする; kitchen-2 (ready) 買い物リストを共有する; garden-1 (ready) Show the watering days on the calendar; garden-2 (ready) Import the seed list; kitchen-3 (proposed) 古い検索の部品を消す
+20:37:55  Opened kitchen-1. Its decisions show the option and the typed words together: 自分で書いた表 / 春にもう一度見直す
+20:38:06  Opened garden-1, on the branch "calendar"
+20:38:08  The agent moved to the branch "calendar-week". The open task showed it after 1.5 s, without a touch
+20:38:15  Opened the proposed kitchen-3 and pressed Accept. The button went away and the history says so. Server: kitchen-3 is ready
+20:38:22  Opened kitchen-2 and pressed Drop. A window asks first. Server: kitchen-2 is ready
+20:38:26  Stopped the server and pressed Drop in the window. A window says: サーバーにつながりません
+20:39:06  The window is still there after 32.1 s
+20:39:14  Back in the list of tasks, a row on top says: サーバーにつながりません. Windows: 0
+20:39:35  Wrote a new task and pressed Add with the server stopped. The sheet says why, and keeps what was typed: 献立を印刷する / 1 週間分を 1 枚に収める。
+20:39:44  Closed the sheet. Windows on the screen behind: 0. Opened it again. The old reason is there: false
+20:40:00  Started the server. The row went away after 8.4 s. Server: kitchen-2 is ready
+20:40:13  Added a project. The sheet closed. Server: kitchen = 台所の道具; garden = Garden planner; reading = 読書の記録
+20:40:39  Added a task to it. It is in the list. Server: kitchen-1 (ready) レシピの検索で、材料の名前の書き方が違っても見つかるようにする; kitchen-2 (ready) 買い物リストを共有する; garden-1 (ready) Show the watering days on the calendar; garden-2 (ready) Import the seed list; kitchen-3 (ready) 古い検索の部品を消す; reading-1 (ready) 献立を印刷する
+20:41:06  Wrote a title of 301 characters and pressed Add. The sheet says that the server didn't take it, and keeps a title of 301 characters. Server: 6 open tasks, as before
+20:41:15  Opened the list of agents. Server: allowed = Sample Agent
+20:41:20  Pressed End access. A window asks first, with the agent's name
+20:41:25  Pressed End access in the window. The list is empty. Server: allowed = none
+20:42:01  Made the sign-in invalid on the server. The sign-in screen says: もう一度サインインしてください / サインアウトされました。
+
+English
+-------
+20:43:35  Pressed Allow. A window asks about "Sample Agent" and shows its number. Server, before the window is answered: the request is waiting
+20:43:44  Pressed Allow in the window. Server: the request is allowed. The agent picked up its access and is in the list of agents. Server: allowed = Sample Agent
+20:43:52  The agent took a task and asked two questions. One agent that wants to connect and both questions are on the screen
+20:43:55  Pressed Refuse. The agent left the screen and the questions stayed. Server: the request is refused, asking = none, allowed = Sample Agent
+20:44:04  Opened a question, picked "Do without" and typed "Ask again in spring"
+20:44:06  Pressed Send. The screen went back to the list. Server, decisions on kitchen-1: "対応表は端末の中に置く", "Do without\nAsk again in spring"
+20:44:15  Picked an option in the other question (Send could be pressed: true). The agent then settled it. 3.1 s later the screen says that it is no longer open. Send can be pressed: false
+20:44:23  Opened the list of tasks. Server: kitchen-1 (ready) レシピの検索で、材料の名前の書き方が違っても見つかるようにする; kitchen-2 (ready) 買い物リストを共有する; garden-1 (ready) Show the watering days on the calendar; garden-2 (ready) Import the seed list; kitchen-3 (proposed) 古い検索の部品を消す
+20:44:29  Opened kitchen-1. Its decisions show the option and the typed words together: Do without / Ask again in spring
+20:44:36  Opened garden-1, on the branch "calendar"
+20:44:42  The agent moved to the branch "calendar-week". The open task showed it after 5.5 s, without a touch
+20:44:48  Opened the proposed kitchen-3 and pressed Accept. The button went away and the history says so. Server: kitchen-3 is ready
+20:44:58  Opened kitchen-2 and pressed Drop. A window asks first. Server: kitchen-2 is ready
+20:45:02  Stopped the server and pressed Drop in the window. A window says: Couldn’t reach the server
+20:45:39  The window is still there after 32.2 s
+20:45:45  Back in the list of tasks, a row on top says: Couldn’t reach the server. Windows: 0
+20:46:05  Wrote a new task and pressed Add with the server stopped. The sheet says why, and keeps what was typed: Print the weekly menu / One page for the whole week.
+20:46:14  Closed the sheet. Windows on the screen behind: 0. Opened it again. The old reason is there: false
+20:46:36  Started the server. The row went away after 7.0 s. Server: kitchen-2 is ready
+20:46:49  Added a project. The sheet closed. Server: kitchen = 台所の道具; garden = Garden planner; reading = Reading log
+20:47:14  Added a task to it. It is in the list. Server: kitchen-1 (ready) レシピの検索で、材料の名前の書き方が違っても見つかるようにする; kitchen-2 (ready) 買い物リストを共有する; garden-1 (ready) Show the watering days on the calendar; garden-2 (ready) Import the seed list; kitchen-3 (ready) 古い検索の部品を消す; reading-1 (ready) Print the weekly menu
+20:47:38  Wrote a title of 301 characters and pressed Add. The sheet says that the server didn't take it, and keeps a title of 301 characters. Server: 6 open tasks, as before
+20:47:46  Opened the list of agents. Server: allowed = Sample Agent
+20:47:50  Pressed End access. A window asks first, with the agent's name
+20:47:53  Pressed End access in the window. The list is empty. Server: allowed = none
+20:48:28  Made the sign-in invalid on the server. The sign-in screen says: Sign in again / You were signed out.
+
+Measured                                        Japanese   English
+---------------------------------------------------------------------
+An open task shows a change by its agent after  1.5 s      5.5 s
+An open question says it is settled after       4.3 s      3.1 s
+The window of a failed Drop still stands after  32.1 s     32.2 s
+The "Couldn't reach the server" row goes after  8.4 s      7.0 s   (from when the server answers again)
+Windows behind a closed sheet that had failed   0          0
+Old reason on the sheet when opened again       no         no
+
+scripts/testflight --dry-run
+----------------------------
+every word has its Japanese
+archiving cc6b60f as build 20261227.112029
+signed cc6b60f as build 20261227.112029, not uploaded
+
+Looked at in the signed app:
+- The signature holds (codesign --verify --strict).
+- Entitlements: application-identifier, beta-reports-active, com.apple.developer.applesignin, com.apple.developer.team-identifier, get-task-allow (false)
+- STIPULA_SERVER and STIPULA_TOKEN in the executable: 0 matches. The same search finds them in the debug build.
+- The server's host is in Info.plist.
+- Packages used, the same revisions as in Packages/Stipula/Package.resolved:
+  swift-collections 1.7.8
+  swift-http-types 1.9.0
+  swift-openapi-runtime 1.13.4
+  swift-openapi-urlsession 1.4.0
+
+Known fault, not mended in this commit
+--------------------------------------
+In the text of a new task, Japanese that is still being converted is lost when it is confirmed with Return on a hardware keyboard. The keyboard on the screen keeps it.
