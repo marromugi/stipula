@@ -5,7 +5,10 @@ import SwiftUI
 struct MarkdownText: View {
   let text: String
 
-  var body: some View { Blocks(blocks: Block.read(text)) }
+  var body: some View {
+    // Without this, a list row gives long texts beside code less height than they need, and cuts them.
+    Blocks(blocks: Block.read(text)).fixedSize(horizontal: false, vertical: true)
+  }
 }
 
 private struct Blocks: View {
@@ -22,6 +25,8 @@ private struct Blocks: View {
 
 private struct BlockView: View {
   let block: Block
+  /// From the top of a line of code to what its letters stand on.
+  @ScaledMetric(relativeTo: .footnote) private var ascent = 12.5
 
   var body: some View {
     switch block {
@@ -37,13 +42,14 @@ private struct BlockView: View {
       }
     case .quote(let blocks):
       Blocks(blocks: blocks)
-        .foregroundStyle(.secondary)
         .padding(.leading, 12)
         .overlay(alignment: .leading) { Rectangle().fill(.tertiary).frame(width: 2) }
     case .code(let code):
       ScrollView(.horizontal) {
         Text(code).font(.footnote.monospaced()).lineSpacing(2).padding(12)
       }
+      // The mark of a list stands by the first line, not by the foot of the whole.
+      .alignmentGuide(.firstTextBaseline) { [ascent] _ in 12 + ascent }
       .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
       .background(.primary.opacity(0.06), in: .rect(cornerRadius: 8))
     case .rule: Divider()
@@ -78,7 +84,13 @@ extension AttributedString {
       var added = AttributedString(piece.text)
       var intent: InlinePresentationIntent = []
       if piece.style.contains(.bold) { intent.insert(.stronglyEmphasized) }
-      if piece.style.contains(.italic) { intent.insert(.emphasized) }
+      if piece.style.contains(.italic) {
+        intent.insert(.emphasized)
+        // Japanese letters have no italic, so it would not be seen.
+        if piece.text.contains(where: { $0.isLetter && !$0.isASCII }) {
+          intent.insert(.stronglyEmphasized)
+        }
+      }
       if piece.style.contains(.struck) { intent.insert(.strikethrough) }
       if piece.style.contains(.code) { intent.insert(.code) }
       if !intent.isEmpty { added.inlinePresentationIntent = intent }
