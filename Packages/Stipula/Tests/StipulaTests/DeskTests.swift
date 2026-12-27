@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import Stipula
@@ -10,8 +11,10 @@ private let answered =
 private let task =
   #"{"task":{"id":"app-1","project":"app","title":"A task","words":"Do it","version":1,"state":"ready"},"isAsked":true,"waits":[],"isStartable":false}"#
 
+private let allowed = #"{"id":"c1","name":"Agent","host":"localhost","allowedAt":1,"lastUsed":1}"#
+
 private func read(_ made: MadeUpServer) async -> Desk {
-  let desk = Desk(server: made.server, signedOut: {})
+  let desk = Desk(server: made.server.signed(with: "a token"), signedOut: {})
   await desk.refresh()
   return desk
 }
@@ -20,37 +23,43 @@ struct DeskTests {
   @Test func `shows what waits for the person, and what does not`() async {
     let desk = await read(
       MadeUpServer([
-        "GET /v1/connections": (200, #"{"asking":[\#(asking)],"allowed":[]}"#),
+        "GET /v1/connections": (200, #"{"asking":[\#(asking)],"allowed":[\#(allowed)]}"#),
+        "GET /v1/projects": (200, #"{"projects":[{"id":"app","name":"App"}]}"#),
         "GET /v1/questions": (200, #"{"questions":[\#(open),\#(answered)]}"#),
         "GET /v1/tasks": (200, #"{"tasks":[\#(task)]}"#),
       ]))
     #expect(desk.asking.map(\.code) == ["0042"])
+    #expect(desk.allowed.map(\.id) == ["c1"] && desk.projects.map(\.id) == ["app"])
     #expect(desk.questions.map(\.id) == [7])
     #expect(desk.waiting == 2 && desk.isRead)
     #expect(desk.title(of: "app-1") == "A task" && desk.title(of: "app-2") == nil)
   }
-  @Test func `allows an agent and shows it let in`() async {
+  @Test func `allows an agent and shows it let in`() async throws {
     let made = MadeUpServer([
       "GET /v1/connections": (200, #"{"asking":[\#(asking)],"allowed":[]}"#),
       "POST /v1/connections/a1/allow": (204, ""),
     ])
     let desk = await read(made)
-    guard let first = desk.asking.first else { return #expect(Bool(false), "nobody asks") }
+    let first = try #require(desk.asking.first)
     made.answer("GET /v1/connections", 200, #"{"asking":[],"allowed":[]}"#)
     await desk.allow(first)
     #expect(made.changes == ["POST /v1/connections/a1/allow"])
     #expect(desk.asking.isEmpty && desk.busy.isEmpty && desk.trouble == nil)
     #expect(made.asked.allSatisfy { $0.authorization == "Bearer a token" })
   }
-  @Test func `says why an answer did not arrive, and sends it again`() async {
+  @Test func `says why an answer did not arrive, and sends it again`() async throws {
     let made = MadeUpServer(["GET /v1/questions": (200, #"{"questions":[\#(open)]}"#)])
     let desk = await read(made)
-    guard let first = desk.questions.first else { return #expect(Bool(false), "no question") }
+    let first = try #require(desk.questions.first)
     #expect(await desk.answer(first, "This") == false)
     #expect(desk.trouble == .offline)
     made.answer("PUT /v1/questions/7/answer", 409, #"{"code":"changedSince"}"#)
     #expect(await desk.answer(first, "This") == false)
     #expect(desk.trouble == .changed)
+    await desk.refresh()
+    #expect(desk.trouble == .changed, "the next read must not take the message away")
+    desk.dismissTrouble()
+    #expect(desk.trouble == nil)
     made.answer("PUT /v1/questions/7/answer", 200, #"{"decision":1}"#)
     #expect(await desk.answer(first, "This"))
     #expect(made.asked.last { $0.line.hasPrefix("PUT") }?.body.contains("This") == true)
@@ -60,12 +69,128 @@ struct DeskTests {
     let made = MadeUpServer(["GET /v1/tasks": (401, #"{"code":"signedOut"}"#)])
     let desk = Desk(server: made.server, signedOut: { out = true })
     await desk.refresh()
-    #expect(out && desk.trouble == nil && !desk.isRead)
+    #expect(out && desk.trouble == nil && desk.unread == nil && !desk.isRead)
   }
   @Test func `does not call an answer it cannot read a lost connection`() async {
     for answer in [(500, "<html>"), (200, "{}"), (500, #"{"code":"broken"}"#)] {
       let desk = await read(MadeUpServer(["GET /v1/tasks": answer]))
-      #expect(desk.trouble == .broken && !desk.isRead)
+      #expect(desk.unread == .broken && desk.trouble == nil && !desk.isRead)
     }
+  }
+  @Test func `asks for what was pressed, and for nothing else`() async throws {
+    let made = MadeUpServer([
+      "GET /v1/connections": (200, #"{"asking":[\#(asking)],"allowed":[\#(allowed)]}"#),
+      "GET /v1/questions": (200, #"{"questions":[\#(open)]}"#),
+    ])
+    let desk = await read(made)
+    let ask = try #require(desk.asking.first)
+    let connection = try #require(desk.allowed.first)
+    let question = try #require(desk.questions.first)
+    await desk.allow(ask)
+    await desk.refuse(ask)
+    await desk.end(connection)
+    await desk.accept("app-1")
+    await desk.drop("app-2")
+    _ = await desk.answer(question, "This")
+    _ = await desk.add(Project(id: "app", name: "App"))
+    _ = await desk.addTask(to: "app", title: "A title", words: "Some words")
+    let sent = made.asked.filter { !$0.line.hasPrefix("GET") }
+    #expect(
+      sent.map(\.line) == [
+        "POST /v1/connections/a1/allow", "POST /v1/connections/a1/refuse",
+        "DELETE /v1/connections/c1", "POST /v1/tasks/app-1/accept", "POST /v1/tasks/app-2/drop",
+        "PUT /v1/questions/7/answer", "POST /v1/projects", "POST /v1/tasks",
+      ])
+    let bodies = try sent.suffix(3).map {
+      try JSONDecoder().decode([String: String].self, from: Data($0.body.utf8))
+    }
+    #expect(
+      bodies == [
+        ["what": "This"], ["id": "app", "name": "App"],
+        ["project": "app", "title": "A title", "words": "Some words"],
+      ])
+  }
+  @Test(arguments: [
+    ("notFound", Trouble.changed), ("over", .changed), ("changedSince", .changed),
+    ("notProposed", .changed), ("taken", .taken), ("invalid", .invalid), ("other", .broken),
+  ])
+  func `tells failures apart by what the person can do`(code: String, trouble: Trouble) async {
+    let desk = await read(
+      MadeUpServer(["POST /v1/tasks/app-1/drop": (400, #"{"code":"\#(code)"}"#)]))
+    await desk.drop("app-1")
+    #expect(desk.trouble == trouble && desk.busy.isEmpty)
+  }
+  @Test func `shows how things stand after a change was too late`() async {
+    let made = MadeUpServer([
+      "GET /v1/questions": (200, #"{"questions":[\#(open)]}"#),
+      "POST /v1/tasks/app-1/drop": (409, #"{"code":"over"}"#),
+    ])
+    let desk = await read(made)
+    made.answer("GET /v1/questions", 200, #"{"questions":[]}"#)
+    await desk.drop("app-1")
+    #expect(desk.questions.isEmpty)
+  }
+  @Test func `sends once for two presses`() async throws {
+    let line = "POST /v1/tasks/app-1/drop"
+    let made = MadeUpServer([line: (204, "")])
+    let desk = await read(made)
+    made.hold(line)
+    let first = Task { await desk.drop("app-1") }
+    try await until { made.isHolding(line) }
+    #expect(desk.busy == [.task("app-1")])
+    await desk.drop("app-1")
+    made.letGo(line)
+    await first.value
+    #expect(made.changes == [line] && desk.busy.isEmpty)
+  }
+  @Test func `does not bring back what a newer read saw gone`() async throws {
+    let line = "GET /v1/connections"
+    let made = MadeUpServer([
+      line: (200, #"{"asking":[\#(asking)],"allowed":[]}"#),
+      "POST /v1/connections/a1/allow": (204, ""),
+    ])
+    let desk = await read(made)
+    let first = try #require(desk.asking.first)
+    made.hold(line)
+    let older = Task { await desk.refresh() }
+    try await until { made.isHolding(line) }
+    made.answer(line, 200, #"{"asking":[],"allowed":[]}"#)
+    await desk.allow(first)
+    made.letGo(line)
+    await older.value
+    #expect(desk.asking.isEmpty)
+  }
+  @Test func `does not call it a failure when only the read after it failed`() async {
+    let made = MadeUpServer(["POST /v1/tasks": (201, #"{"task":"app-1"}"#)])
+    let desk = await read(made)
+    made.fail("GET /v1/tasks")
+    #expect(await desk.addTask(to: "app", title: "A title", words: "Some words"))
+    #expect(desk.trouble == nil && desk.unread == .offline)
+    made.answer("GET /v1/tasks", 200, #"{"tasks":[]}"#)
+    await desk.refresh()
+    #expect(desk.unread == nil)
+  }
+  @Test func `keeps an open task as it stands, newest read last`() async throws {
+    let line = "GET /v1/tasks/app-1"
+    func reading(_ state: String) -> String {
+      #"{"task":{"id":"app-1","project":"app","title":"A task","words":"Do it","version":1,"state":"\#(state)"},"waits":[],"decisions":[],"questions":[],"history":[]}"#
+    }
+    let made = MadeUpServer([
+      line: (200, reading("proposed")), "POST /v1/tasks/app-1/accept": (204, ""),
+    ])
+    let task = OpenedTask("app-1", desk: await read(made))
+    await task.refresh()
+    #expect(task.reading?.task.state == .proposed && !task.isUnread)
+    made.hold(line)
+    let older = Task { await task.refresh() }
+    try await until { made.isHolding(line) }
+    made.answer(line, 200, reading("ready"))
+    await task.accept()
+    made.letGo(line)
+    await older.value
+    #expect(task.reading?.task.state == .ready)
+    made.fail(line)
+    await task.refresh()
+    #expect(task.reading?.task.state == .ready && task.isUnread)
   }
 }

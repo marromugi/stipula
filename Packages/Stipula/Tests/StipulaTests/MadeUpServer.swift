@@ -2,10 +2,11 @@ import Foundation
 import HTTPTypes
 import OpenAPIRuntime
 import Synchronization
+import Testing
 
 @testable import Stipula
 
-/// Answers what a test says it answers, and remembers what was asked of it.
+/// Answers what a test says it answers, when the test lets it, and remembers what was asked of it.
 final nonisolated class MadeUpServer: ClientTransport {
   struct Asked: Equatable {
     var line: String
@@ -14,6 +15,8 @@ final nonisolated class MadeUpServer: ClientTransport {
   }
   private let answers: Mutex<[String: (Int, String)]>
   private let heard = Mutex<[Asked]>([])
+  private let holding = Mutex<Set<String>>([])
+  private let held = Mutex<[String: CheckedContinuation<Void, Never>]>([:])
   var asked: [Asked] { heard.withLock { $0 } }
   var changes: [String] { asked.map(\.line).filter { !$0.hasPrefix("GET") } }
 
@@ -29,6 +32,11 @@ final nonisolated class MadeUpServer: ClientTransport {
   func answer(_ line: String, _ status: Int, _ body: String = "") {
     answers.withLock { $0[line] = (status, body) }
   }
+  func fail(_ line: String) { answers.withLock { $0[line] = nil } }
+  /// The next answer to this waits until it is let go, and is what it was when it was asked for.
+  func hold(_ line: String) { holding.withLock { _ = $0.insert(line) } }
+  func isHolding(_ line: String) -> Bool { held.withLock { $0[line] != nil } }
+  func letGo(_ line: String) { held.withLock { $0.removeValue(forKey: line) }?.resume() }
 
   func send(
     _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
@@ -39,7 +47,11 @@ final nonisolated class MadeUpServer: ClientTransport {
     heard.withLock {
       $0.append(Asked(line: line, authorization: request.headerFields[.authorization], body: sent))
     }
-    guard let (status, text) = answers.withLock({ $0[line] }) else {
+    let answer = answers.withLock { $0[line] }
+    if holding.withLock({ $0.remove(line) }) != nil {
+      await withCheckedContinuation { waiting in held.withLock { $0[line] = waiting } }
+    }
+    guard let (status, text) = answer else {
       throw URLError(.notConnectedToInternet)
     }
     var fields = HTTPFields()
@@ -51,6 +63,15 @@ final nonisolated class MadeUpServer: ClientTransport {
     guard let address = URL(string: "https://stipula.example.com") else {
       preconditionFailure("a URL")
     }
-    return Server(at: address, over: self, token: { "a token" })
+    return Server(at: address, over: self)
   }
+}
+
+/// Waits for something another task is about to do.
+@MainActor func until(_ isSo: () -> Bool) async throws {
+  for _ in 0..<2000 {
+    if isSo() { return }
+    try await Task.sleep(for: .milliseconds(1))
+  }
+  Issue.record("it never came to be")
 }

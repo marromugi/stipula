@@ -21,13 +21,15 @@ public struct RootView: View {
       preconditionFailure(
         "The app was built without STIPULA_HOST: build it with scripts/testflight")
     }
-    server = Server(at: address, token: { [tokens] in await tokens.read() })
+    server = Server(at: address)
     _account = State(initialValue: Account(server: server, tokens: tokens))
   }
 
   public var body: some View {
-    if account.isSignedIn {
-      HomeView(desk: Desk(server: server, signedOut: account.signOut), signOut: account.signOut)
+    if let token = account.token {
+      HomeView(
+        desk: Desk(server: server.signed(with: token), signedOut: { account.refused(token) }),
+        signOut: account.signOut)
     } else {
       SignInView(account: account)
     }

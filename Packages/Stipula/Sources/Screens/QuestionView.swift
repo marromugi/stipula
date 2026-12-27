@@ -4,18 +4,25 @@ import SwiftUI
 struct QuestionView: View {
   let question: Question
   let desk: Desk
-  @State private var choice: String?
+  @State private var choice: Int?
   @State private var typed = ""
   @Environment(\.dismiss) private var dismiss
 
-  /// What was written says more than what was picked.
+  /// What was picked, and what was written with it.
   private var answer: String? {
     let written = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-    return written.isEmpty ? choice : written
+    let parts = [choice.map { question.options[$0] }, written.isEmpty ? nil : written]
+      .compactMap(\.self)
+    return parts.isEmpty ? nil : parts.joined(separator: "\n")
   }
+  /// Its agent may have settled it elsewhere while it was read here.
+  private var isOpen: Bool { desk.questions.contains { $0.id == question.id } }
 
   var body: some View {
     Form {
+      if !isOpen {
+        Label(words("This question is no longer open."), systemImage: "checkmark.circle")
+      }
       Section {
         Text(question.words).textSelection(.enabled)
         if question.kind == .approval {
@@ -25,7 +32,7 @@ struct QuestionView: View {
           .foregroundStyle(.orange)
         }
         NavigationLink(desk.title(of: question.task) ?? question.task) {
-          TaskView(task: question.task, desk: desk)
+          TaskView(task: OpenedTask(question.task, desk: desk), desk: desk)
         }
         .font(.subheadline)
       }
@@ -33,7 +40,7 @@ struct QuestionView: View {
         Section(words("Options")) {
           ForEach(Array(question.options.enumerated()), id: \.offset) { index, option in
             Button {
-              choice = choice == option ? nil : option
+              choice = choice == index ? nil : index
             } label: {
               HStack {
                 VStack(alignment: .leading) {
@@ -43,11 +50,11 @@ struct QuestionView: View {
                   }
                 }
                 Spacer()
-                if choice == option { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                if choice == index { Image(systemName: "checkmark").foregroundStyle(.tint) }
               }
             }
             .foregroundStyle(.primary)
-            .accessibilityAddTraits(choice == option ? .isSelected : [])
+            .accessibilityAddTraits(choice == index ? .isSelected : [])
           }
         }
       }
@@ -61,7 +68,7 @@ struct QuestionView: View {
           guard let answer else { return }
           Task { if await desk.answer(question, answer) { dismiss() } }
         }
-        .disabled(answer == nil || desk.busy.contains(.question(question.id)))
+        .disabled(answer == nil || !isOpen || desk.busy.contains(.question(question.id)))
       }
     }
     .navigationTitle(words("Question"))

@@ -38,8 +38,11 @@ jobs:
   app:
     runs-on: ubuntu-latest
     container: swift:6.2-noble
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - run: swift test --package-path Packages/Stipula
+      # Server/openapi.json and the code written from it have to change together.
+      - run: scripts/generate-client
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE" && git add -A && git diff --cached --exit-code
       - run: swift format lint --strict -r App Packages/Stipula/Sources/Screens Packages/Stipula/Sources/Stipula Packages/Stipula/Tests

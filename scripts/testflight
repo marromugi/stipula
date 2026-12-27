@@ -29,6 +29,17 @@ key="$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID:?}.p8"
 set -- -allowProvisioningUpdates -authenticationKeyPath "$key" \
   -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "${ASC_ISSUER_ID:?}"
 
+# What a tool said, only when it failed, without what must not be public: it may be pasted somewhere.
+run() {
+  log=$1
+  shift
+  "$@" > "$log" 2>&1 && return
+  { grep -iE 'error|failed' "$log" || tail -n 20 "$log"; } | sed \
+    -e "s|$HOME|~|g" -e "s|$ASC_KEY_ID|<key>|g" -e "s|$ASC_ISSUER_ID|<issuer>|g" \
+    -e "s|${DEVELOPMENT_TEAM:?}|<team>|g" -e "s|${STIPULA_HOST:?}|<host>|g" >&2
+  return 1
+}
+
 build=$(date -u +%Y%m%d.%H%M%S)
 commit=$(git rev-parse --short HEAD)
 out=.build/testflight
@@ -37,11 +48,20 @@ mkdir -p "$out"
 
 scripts/check-words
 xcodegen generate --quiet
+# The versions the tests ran with, and no others.
+resolved=Stipula.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+mkdir -p "$resolved"
+cp Packages/Stipula/Package.resolved "$resolved/"
 echo "archiving $commit as build $build"
-xcodebuild archive -quiet -project Stipula.xcodeproj -scheme Stipula \
+run "$out/archive.log" xcodebuild archive -project Stipula.xcodeproj -scheme Stipula \
+  -configuration Release -onlyUsePackageVersionsFromResolvedFile \
   -destination 'generic/platform=iOS' -derivedDataPath "$out/derived" \
   -archivePath "$out/Stipula.xcarchive" "$@" \
-  CURRENT_PROJECT_VERSION="$build" DEVELOPMENT_TEAM="${DEVELOPMENT_TEAM:?}" STIPULA_HOST="${STIPULA_HOST:?}"
+  CURRENT_PROJECT_VERSION="$build" DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" STIPULA_HOST="$STIPULA_HOST"
+if [ -n "$(git status --porcelain)" ] || [ "$(git rev-parse --short HEAD)" != "$commit" ]; then
+  echo "something changed while it was built: start again" >&2
+  exit 1
+fi
 
 cat > "$out/options.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -56,10 +76,7 @@ cat > "$out/options.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-xcodebuild -exportArchive -archivePath "$out/Stipula.xcarchive" \
-  -exportOptionsPlist "$out/options.plist" -exportPath "$out/export" "$@" > "$out/export.log" 2>&1 || {
-  grep -iE 'error|failed' "$out/export.log" >&2 || tail -n 20 "$out/export.log" >&2
-  exit 1
-}
+run "$out/export.log" xcodebuild -exportArchive -archivePath "$out/Stipula.xcarchive" \
+  -exportOptionsPlist "$out/options.plist" -exportPath "$out/export" "$@"
 [ "$destination" = export ] && echo "signed $commit as build $build, not uploaded" && exit
 echo "sent $commit as build $build: Apple takes some minutes before it can be installed"

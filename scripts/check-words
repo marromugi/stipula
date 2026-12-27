@@ -23,21 +23,29 @@ def after(text: str, start: int) -> str:
     return key
 
 
-used = set()
+def places(text: str) -> list[int]:
+    """Which of the things put in each place of a translation shows, counted from 1."""
+    found = re.findall(r"%(?:(\d+)\$)?@", text)
+    return sorted(int(place or order) for order, place in enumerate(found, 1))
+
+
+used, bare = set(), []
 for file in screens.glob("*.swift"):
     text = file.read_text()
     used |= {after(text, found.end()) for found in re.finditer(r'\bwords\(\s*"', text)}
+    shown = r'\b(?:Text|Label|Button|TextField|Section|Tab|Menu|Link|LabeledContent)\(\s*"|\.navigationTitle\(\s*"'
+    bare += [f"not through words(): {file.name}: {text[found.start():found.end() + 30]!r}" for found in re.finditer(shown, text)]
 translated = {
     key
     for key, entry in catalog.items()
     if entry.get("localizations", {}).get("ja", {}).get("stringUnit", {}).get("value")
 }
-wrong = [f"no Japanese: {key}" for key in sorted(used - translated)]
+wrong = bare + [f"no Japanese: {key}" for key in sorted(used - translated)]
 wrong += [f"used by nothing: {key}" for key in sorted(set(catalog) - used)]
 wrong += [
-    f"puts in a different number of things: {key}"
+    f"does not put in each thing once: {key}"
     for key in sorted(used & translated)
-    if len(re.findall(r"%(?:\d\$)?@", catalog[key]["localizations"]["ja"]["stringUnit"]["value"])) != key.count("%@")
+    if places(catalog[key]["localizations"]["ja"]["stringUnit"]["value"]) != list(range(1, key.count("%@") + 1))
 ]
 print("\n".join(wrong) or "every word has its Japanese")
 sys.exit(bool(wrong))

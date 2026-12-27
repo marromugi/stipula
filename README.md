@@ -18,6 +18,7 @@ scripts/test-deploy
 scripts/check-words
 (cd Server && pnpm install && pnpm check && pnpm test)
 swift test --package-path Packages/Stipula
+swift format lint --strict -r App Packages/Stipula/Sources/Screens Packages/Stipula/Sources/Stipula Packages/Stipula/Tests
 ```
 
 ## アプリ

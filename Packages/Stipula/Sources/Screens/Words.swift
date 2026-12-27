@@ -10,20 +10,25 @@ extension Trouble {
   var title: String {
     switch self {
     case .offline: words("Couldn’t reach the server")
+    case .unanswered: words("No answer from the server")
     case .signedOut: words("Sign in again")
     case .notYours: words("This server is for someone else")
     case .changed: words("It has changed since")
     case .taken: words("This ID is in use")
+    case .invalid: words("The server didn’t take it")
     case .broken: words("Something went wrong")
     }
   }
   var advice: String {
     switch self {
     case .offline: words("Check the connection and try again.")
+    case .unanswered:
+      words("If you sent something, see whether it arrived before you send it again.")
     case .signedOut: words("You were signed out.")
     case .notYours: words("Copy your Apple user ID and set it as DEVELOPER_APPLE_ID to be let in.")
     case .changed: words("The screen now shows how things stand. Look again before you go on.")
     case .taken: words("Choose another ID for the project.")
+    case .invalid: words("It may be too long. Shorten it and try again.")
     case .broken: words("Try again in a while.")
     }
   }

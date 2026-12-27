@@ -6,6 +6,7 @@ struct WaitingView: View {
 
   var body: some View {
     List {
+      UnreadRow(desk: desk)
       if !desk.asking.isEmpty {
         Section(words("Agents that want to connect")) {
           ForEach(desk.asking, id: \.id) { AskingRow(asking: $0, desk: desk) }
@@ -41,6 +42,7 @@ struct WaitingView: View {
 private struct AskingRow: View {
   let asking: Asking
   let desk: Desk
+  @State private var isAllowing = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -51,8 +53,16 @@ private struct AskingRow: View {
         .font(.subheadline)
       AgentOrigin(domain: asking.domain, host: asking.host)
       HStack {
-        Button(words("Allow")) { Task { await desk.allow(asking) } }
+        // Rows move when others ask, so a tap alone could let in another agent.
+        Button(words("Allow")) { isAllowing = true }
           .buttonStyle(.borderedProminent)
+          .confirmationDialog(
+            words("Allow \(asking.name)?"), isPresented: $isAllowing, titleVisibility: .visible
+          ) {
+            Button(words("Allow")) { Task { await desk.allow(asking) } }
+          } message: {
+            Text(words("Its number is \(asking.code)."))
+          }
         Button(words("Refuse"), role: .destructive) { Task { await desk.refuse(asking) } }
           .buttonStyle(.bordered)
       }

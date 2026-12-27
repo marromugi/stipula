@@ -94,8 +94,11 @@ private struct AddingButtons: ViewModifier {
       #endif
       .safeAreaInset(edge: .bottom) {
         if let trouble {
-          Text("\(trouble.title)\n\(trouble.advice)")
-            .font(.footnote).multilineTextAlignment(.center).padding()
+          VStack {
+            Text(trouble.title).bold()
+            Text(trouble.advice)
+          }
+          .font(.footnote).multilineTextAlignment(.center).padding()
         }
       }
       .toolbar {

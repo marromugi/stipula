@@ -122,6 +122,17 @@
         }
       }
     },
+    "Allow %@?": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@を許可しますか?"
+          }
+        }
+      }
+    },
     "Allow it only if the page you opened shows this number.": {
       "extractionState": "manual",
       "localizations": {
@@ -386,6 +397,17 @@
         }
       }
     },
+    "If you sent something, see whether it arrived before you send it again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "何かを送っていたら、届いたかを見てから、もう一度送ってください。"
+          }
+        }
+      }
+    },
     "In your own words": {
       "extractionState": "manual",
       "localizations": {
@@ -437,6 +459,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "もう一度使うには、許可が必要になります。"
+          }
+        }
+      }
+    },
+    "It may be too long. Shorten it and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "長すぎるかもしれません。短くして、もう一度試してください。"
+          }
+        }
+      }
+    },
+    "Its number is %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "番号は %@ です。"
           }
         }
       }
@@ -503,6 +547,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "接続中のエージェントはありません"
+          }
+        }
+      }
+    },
+    "No answer from the server": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーから返事がありません"
           }
         }
       }
@@ -804,6 +859,17 @@
         }
       }
     },
+    "The server didn’t take it": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーが受け付けませんでした"
+          }
+        }
+      }
+    },
     "This ID is in use": {
       "extractionState": "manual",
       "localizations": {
@@ -811,6 +877,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "このIDは使われています"
+          }
+        }
+      }
+    },
+    "This question is no longer open.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この質問はもう終わっています。"
           }
         }
       }

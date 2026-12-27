@@ -20,6 +20,8 @@ package typealias Event = Components.Schemas.Event
 /// Why something asked of the server didn't happen, by what the person can do about it.
 package nonisolated enum Trouble: Error, Equatable {
   case offline
+  /// It may have reached the server all the same.
+  case unanswered
   case signedOut
   /// The server lets one person in, and Apple says this is another. The value is who.
   case notYours(String)
@@ -27,28 +29,34 @@ package nonisolated enum Trouble: Error, Equatable {
   case changed
   /// Another project has this id.
   case taken
+  /// The server does not take what was written.
+  case invalid
   case broken
 }
 
 /// What the app asks of the server. Every failure is a `Trouble`.
 package struct Server {
+  private let address: URL
+  private let transport: any ClientTransport
   private let client: Client
 
-  package init(at address: URL, token: @escaping @Sendable () async -> String?) {
+  package init(at address: URL) {
     let settings = URLSessionConfiguration.ephemeral
     settings.timeoutIntervalForRequest = 20
     self.init(
       at: address,
-      over: URLSessionTransport(configuration: .init(session: .init(configuration: settings))),
-      token: token)
+      over: URLSessionTransport(configuration: .init(session: .init(configuration: settings))))
   }
-  init(
-    at address: URL, over transport: any ClientTransport,
-    token: @escaping @Sendable () async -> String?
-  ) {
+  init(at address: URL, over transport: any ClientTransport, token: String? = nil) {
+    self.address = address
+    self.transport = transport
     client = Client(
       serverURL: address, transport: transport,
       middlewares: [SaysWhatWentWrong(), SignsRequests(token: token)])
+  }
+  /// The same server, asked by the person this token is for.
+  package func signed(with token: String) -> Server {
+    Server(at: address, over: transport, token: token)
   }
 
   func signIn(identityToken: String, nonce: String) async throws(Trouble) -> String {
@@ -119,11 +127,23 @@ package struct Server {
     do {
       return try await ask()
     } catch {
-      let cause = (error as? ClientError)?.underlyingError ?? error
+      let failed = error as? ClientError
+      let cause = failed?.underlyingError ?? error
       if let trouble = cause as? Trouble { throw trouble }
-      if cause is URLError || cause is CancellationError { throw .offline }
-      log("The server's answer could not be read", error)
+      if let lost = cause as? URLError { throw lost.neverArrived ? .offline : .unanswered }
+      if cause is CancellationError { throw .unanswered }
+      // The whole ClientError would hold what was sent, the token of a sign-in included.
+      log("The answer to \(failed?.operationID ?? "a request") could not be read", cause)
       throw .broken
+    }
+  }
+}
+
+extension URLError {
+  fileprivate nonisolated var neverArrived: Bool {
+    switch code {
+    case .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed: true
+    default: false
     }
   }
 }
@@ -155,6 +175,7 @@ private nonisolated struct SaysWhatWentWrong: ClientMiddleware {
     case ("signedOut", _): throw Trouble.signedOut
     case ("notYours", let person?): throw Trouble.notYours(person)
     case ("taken", _): throw Trouble.taken
+    case ("invalid", _): throw Trouble.invalid
     case ("notFound", _), ("over", _), ("changedSince", _), ("notProposed", _):
       throw Trouble.changed
     default:
@@ -165,7 +186,7 @@ private nonisolated struct SaysWhatWentWrong: ClientMiddleware {
 }
 
 private nonisolated struct SignsRequests: ClientMiddleware {
-  let token: @Sendable () async -> String?
+  let token: String?
 
   func intercept(
     _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String,
@@ -173,7 +194,7 @@ private nonisolated struct SignsRequests: ClientMiddleware {
       @concurrent @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
   ) async throws -> (HTTPResponse, HTTPBody?) {
     var request = request
-    if let token = await token() { request.headerFields[.authorization] = "Bearer \(token)" }
+    if let token { request.headerFields[.authorization] = "Bearer \(token)" }
     return try await next(request, body, baseURL)
   }
 }

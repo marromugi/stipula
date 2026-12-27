@@ -7,6 +7,7 @@ struct AgentsView: View {
 
   var body: some View {
     List {
+      UnreadRow(desk: desk)
       Section {
         ForEach(desk.allowed, id: \.id) { connection in
           VStack(alignment: .leading, spacing: 8) {

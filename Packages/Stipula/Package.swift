@@ -12,7 +12,7 @@ let package = Package(
   dependencies: [
     .package(url: "https://github.com/apple/swift-openapi-runtime", exact: "1.13.4"),
     .package(url: "https://github.com/apple/swift-openapi-urlsession", exact: "1.4.0"),
-    .package(url: "https://github.com/apple/swift-http-types", from: "1.0.0"),
+    .package(url: "https://github.com/apple/swift-http-types", exact: "1.9.0"),
   ],
   targets: [
     // Written by scripts/generate-client.

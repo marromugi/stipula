@@ -12,6 +12,7 @@ struct TasksView: View {
 
   var body: some View {
     List {
+      UnreadRow(desk: desk)
       ForEach(Standing.allCases, id: \.self) { standing in
         let tasks = desk.tasks.filter { Standing(of: $0) == standing }
         if !tasks.isEmpty {
@@ -29,7 +30,9 @@ struct TasksView: View {
       }
     }
     .navigationTitle(words("Tasks"))
-    .navigationDestination(for: String.self) { TaskView(task: $0, desk: desk) }
+    .navigationDestination(for: String.self) {
+      TaskView(task: OpenedTask($0, desk: desk), desk: desk)
+    }
     .toolbar {
       Menu(words("Add"), systemImage: "plus") {
         Button(words("New task"), systemImage: "checklist") { sheet = .task }

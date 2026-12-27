@@ -38,11 +38,13 @@ struct SignInView: View {
       guard
         let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
         let token = credential.identityToken.flatMap({ String(data: $0, encoding: .utf8) })
-      else { return account.signInFailed() }
+      else { return account.signInFailed(nil) }
       Task { await account.signIn(identityToken: token, nonce: nonce) }
     case .failure(let error):
       // The person closed it themselves.
-      if (error as? ASAuthorizationError)?.code != .canceled { account.signInFailed() }
+      if (error as? ASAuthorizationError)?.code != .canceled {
+        account.signInFailed(error)
+      }
     }
   }
 }

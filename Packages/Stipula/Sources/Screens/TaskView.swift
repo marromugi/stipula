@@ -2,35 +2,47 @@ import Stipula
 import SwiftUI
 
 struct TaskView: View {
-  let task: String
-  let desk: Desk
-  @State private var reading: TaskReading?
-  @State private var isUnread = false
+  @State private var task: OpenedTask
+  private let desk: Desk
   @State private var isDropping = false
+
+  init(task: OpenedTask, desk: Desk) {
+    _task = State(initialValue: task)
+    self.desk = desk
+  }
 
   var body: some View {
     List {
-      if let reading { sections(of: reading) }
+      if let reading = task.reading {
+        if task.isUnread {
+          Label(words("Couldn’t read this task"), systemImage: "exclamationmark.triangle")
+            .font(.subheadline).foregroundStyle(.secondary)
+        }
+        sections(of: reading)
+      }
     }
     .overlay {
-      if reading == nil {
-        if isUnread {
+      if task.reading == nil {
+        if task.isUnread {
           ContentUnavailableView {
             Label(words("Couldn’t read this task"), systemImage: "exclamationmark.triangle")
           } actions: {
-            Button(words("Try again")) { Task { await read() } }
+            Button(words("Try again")) { Task { await task.refresh() } }
           }
         } else {
           ProgressView()
         }
       }
     }
-    .navigationTitle(task)
+    .navigationTitle(task.id)
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif
-    .task(id: task) { await read() }
-    .refreshable { await read() }
+    .whileLookedAt {
+      await task.refresh()
+      return !task.isUnread
+    }
+    .refreshable { await task.refresh() }
   }
 
   @ViewBuilder private func sections(of reading: TaskReading) -> some View {
@@ -50,18 +62,18 @@ struct TaskView: View {
     if reading.task.state == .proposed || reading.task.state == .ready {
       Section {
         if reading.task.state == .proposed {
-          Button(words("Accept")) { change { await desk.accept(task) } }
+          Button(words("Accept")) { Task { await task.accept() } }
         }
         Button(words("Drop"), role: .destructive) { isDropping = true }
           .confirmationDialog(
             words("Drop this task?"), isPresented: $isDropping, titleVisibility: .visible
           ) {
-            Button(words("Drop"), role: .destructive) { change { await desk.drop(task) } }
+            Button(words("Drop"), role: .destructive) { Task { await task.drop() } }
           } message: {
             Text(words("It ends undone, and whoever is on it is taken off."))
           }
       }
-      .disabled(desk.busy.contains(.task(task)))
+      .disabled(desk.busy.contains(.task(task.id)))
     }
     if !reading.decisions.isEmpty {
       Section(words("Decisions")) {
@@ -81,19 +93,6 @@ struct TaskView: View {
           Text(Date(milliseconds: event.at).ago).font(.caption).foregroundStyle(.tertiary)
         }
       }
-    }
-  }
-
-  private func read() async {
-    isUnread = false
-    let read = await desk.read(task)
-    guard !Task.isCancelled else { return }
-    if let read { reading = read } else { isUnread = true }
-  }
-  private func change(_ act: @escaping () async -> Void) {
-    Task {
-      await act()
-      await read()
     }
   }
 }
