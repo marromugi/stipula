@@ -13,4 +13,9 @@
 
 ```sh
 scripts/check-public
+(cd Server && pnpm install && pnpm check && pnpm test)
 ```
+
+## いまの状態
+
+`Server/src/ledger.ts` が台帳。まだ外からは呼べない。
