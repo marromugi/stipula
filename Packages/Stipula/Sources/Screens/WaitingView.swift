@@ -4,6 +4,8 @@ import SwiftUI
 struct WaitingView: View {
   let desk: Desk
 
+  /// Nothing waits, as far as the server says right now.
+  private var isClear: Bool { desk.isRead && desk.unread == nil && desk.waiting == 0 }
   private var started: [OpenTask] { desk.tasks.filter { Standing(of: $0) == .started } }
 
   var body: some View {
@@ -32,9 +34,9 @@ struct WaitingView: View {
     .safeAreaBar(edge: .top) {
       ScreenTitle(
         title: Place.waiting.title,
-        caption: desk.isRead && desk.waiting == 0 ? "ALL CLEAR" : "WAITING FOR YOU"
+        caption: isClear ? "ALL CLEAR" : "WAITING FOR YOU"
       ) {
-        if desk.isRead {
+        if isClear || desk.waiting > 0 {
           WaitingCount(count: desk.waiting)
         }
       }
@@ -93,6 +95,7 @@ struct QuestionKind: View {
       VStack(alignment: .leading, spacing: 5) {
         Tag(text: words("Needs your approval"))
         Text(words("This spends money or can’t be undone.")).font(.caption.bold())
+          .fixedSize(horizontal: false, vertical: true)
       }
     } else {
       Text(words("Question")).font(.caption.bold()).foregroundStyle(.secondary)
