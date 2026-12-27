@@ -417,9 +417,6 @@ export class Ledger extends DurableObject {
       JSON.stringify(detail),
     );
   }
-  private last(): number {
-    return this.first<{ seq: number | null }>("SELECT max(seq) AS seq FROM events")?.seq ?? 0;
-  }
   private eventsWhere(where: string, ...values: SqlStorageValue[]): Event[] {
     type Row = {
       seq: number;
@@ -575,8 +572,10 @@ export class Ledger extends DurableObject {
       const claim = this.claim(id);
       if (!claim) return no("notFound");
       if (claim.endedAt !== null) return { ...no("ended"), holder: this.holder(claim.task) };
-      // A number nothing has yet was never given out, so it says nothing of what was read.
-      const isGiven = readTo !== undefined && readTo <= this.last();
+      // Only a number that came with this task says that it was read: they are counted across all tasks.
+      const isGiven =
+        readTo !== undefined &&
+        this.first("SELECT 1 FROM events WHERE seq = ? AND task = ?", readTo, claim.task);
       const upTo = isGiven ? Math.max(claim.readTo, readTo) : claim.readTo;
       this.sql.exec("UPDATE claims SET readTo = ? WHERE id = ?", upTo, id);
       this.sql.exec("UPDATE sessions SET lastSeen = ? WHERE id = ?", Date.now(), claim.session);
