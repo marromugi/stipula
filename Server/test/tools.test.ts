@@ -87,12 +87,37 @@ it("takes a task from its claim to its end, with an answer on the way", async ()
   });
 });
 
+it("keeps a change unread when the number read is another task's", async () => {
+  await call("claim_task", claiming);
+  await ledger.editTask("app-1", 1, { title: "Sort the list", words: "Oldest first" });
+  await ledger.addTask({ project: "app", title: "Other", words: "Other" });
+  const seen = (await ledger.history()).at(-1)?.seq;
+  const unread = [{ kind: "taskAdded" }, { kind: "taskEdited" }];
+  expect(await call("check_in", { claim: 1, seen })).toMatchObject({ unread });
+  const edit = (await ledger.readTask("app-1"))?.history.at(-1)?.seq;
+  const added = (await ledger.readTask("app-1"))?.history[0]?.seq;
+  expect(await call("check_in", { claim: 1, seen: added })).toMatchObject({
+    unread: [{ kind: "taskEdited" }],
+  });
+  const made = { claim: 1, what: "Use an index", why: "Faster" };
+  expect(await call("record_decision", { ...made, seen: edit })).toMatchObject({ unread: [] });
+});
+
 it("takes over a claim that is named, and tells who holds it otherwise", async () => {
   await call("claim_task", claiming);
   const second = { ...claiming, session: { id: "second", place: "mac" } };
   expect(await call("claim_task", second)).toMatchObject({ why: "taken", holder: { claim: 1 } });
   const take_over = { claim: 1, why: "its machine is gone" };
   expect(await call("claim_task", { ...second, take_over })).toMatchObject({ ok: true, claim: 2 });
+  await ledger.addTask({ project: "app", title: "Other", words: "Other" });
+  const near = { ...claiming, task: "app-2", touches: ["src"] };
+  expect(await call("claim_task", near)).toMatchObject({
+    overlaps: [{ session: "second", touches: ["src/list"] }],
+  });
+  expect((await ledger.history()).find(({ kind }) => kind === "claimEnded")).toMatchObject({
+    writer: "session:second",
+    detail: { why: take_over.why },
+  });
 });
 
 it("tells the developer's words from the session's own", async () => {
@@ -100,17 +125,31 @@ it("tells the developer's words from the session's own", async () => {
   const made = { claim: 1, what: "Use an index", why: "Faster" };
   await call("record_decision", made);
   await call("record_decision", { ...made, quote: "use it", settles: { decision: 1 } });
+  await call("ask", { claim: 1, words: "Which order?", options: [], kind: "direction" });
+  const heard = {
+    claim: 1,
+    what: "Newest",
+    why: "As asked",
+    quote: "newest",
+    settles: { question: 1 },
+  };
+  await call("record_decision", heard);
   expect((await ledger.readTask("app-1"))?.decisions).toMatchObject([
-    { source: "heard", quote: "use it", replaces: 1 },
+    { what: made.what, why: made.why, source: "heard", quote: "use it", replaces: 1 },
+    { what: "Newest", why: "As asked", source: "heard", quote: "newest" },
   ]);
-  const found = { session: "first", project: "app", title: "Search", words: "By name" };
-  expect(await call("propose_task", found)).toMatchObject({ task: "app-2", state: "proposed" });
-  expect(await call("propose_task", { ...found, quote: "do it" })).toMatchObject({
-    state: "ready",
-  });
-  expect(await call("propose_task", { ...found, parent: "app-1" })).toMatchObject({
-    state: "ready",
-  });
+  expect(await ledger.openQuestions()).toEqual([]);
+  const found = { project: "app", title: "Search", words: "By name" };
+  const propose = (more: object) => call("propose_task", { session: "first", ...found, ...more });
+  expect(await propose({})).toMatchObject({ task: "app-2", state: "proposed" });
+  expect(await propose({ quote: "do it" })).toMatchObject({ state: "ready" });
+  expect(await propose({ parent: "app-1" })).toMatchObject({ state: "ready" });
+  const { project: _, ...words } = found;
+  expect((await ledger.history()).slice(-3)).toMatchObject([
+    { writer: "session:first", detail: { ...words, state: "proposed" } },
+    { writer: "session:first", detail: { ...words, quote: "do it" } },
+    { writer: "session:first", detail: { ...words, parent: "app-1" } },
+  ]);
 });
 
 it("takes nothing that is empty, out of range or half said, and writes nothing then", async () => {
@@ -134,6 +173,8 @@ it("takes nothing that is empty, out of range or half said, and writes nothing t
     refusal("claim_task", { ...claiming, session: { ...session, url: "javascript:alert(1)" } }),
     refusal("claim_task", { ...claiming, take_over: { claim: 1, why: "" } }),
     refusal("end_task", { claim: 1, outcome: "done", summary: "" }),
+    refusal("check_in", { claim: 1, summary: "a note under another name" }),
+    refusal("record_decision", { ...made, qoute: "yes" }),
   ]);
   expect(refused).toEqual(refused.map(() => true));
   expect(await ledger.history()).toEqual(before);
