@@ -7,32 +7,43 @@ struct AgentsView: View {
 
   var body: some View {
     List {
-      UnreadRow(desk: desk)
-      Section {
-        ForEach(desk.allowed, id: \.id) { connection in
-          VStack(alignment: .leading, spacing: 8) {
-            Text(connection.name).font(.headline)
-            AgentOrigin(domain: connection.domain, host: connection.host)
-            Text(words("Last used \(Date(milliseconds: connection.lastUsed).ago)"))
-              .font(.caption).foregroundStyle(.secondary)
-            EndButton(connection: connection, desk: desk)
-          }
-          .padding(.vertical, 4)
+      if !desk.allowed.isEmpty { UnreadRow(desk: desk) }
+      ForEach(desk.allowed, id: \.id) { connection in
+        VStack(alignment: .leading, spacing: 8) {
+          Text(connection.name).font(.body.bold())
+          AgentOrigin(domain: connection.domain, host: connection.host)
+          Text(words("Last used \(Date(milliseconds: connection.lastUsed).ago)"))
+            .font(.caption).foregroundStyle(.secondary)
+          EndButton(connection: connection, desk: desk)
         }
+        .plainRow()
       }
-      Section { Button(words("Sign out"), role: .destructive, action: signOut) }
-    }
-    .overlay {
       if desk.allowed.isEmpty {
         NothingView(
           desk: desk, title: words("No agents connected"),
-          advice: words("When an agent connects, allow it in “Waiting for you”."),
-          image: "point.3.connected.trianglepath.dotted"
+          advice: words("When an agent connects, allow it in “Waiting for you”.")
         )
-        .allowsHitTesting(!desk.isRead)
+        .frame(maxWidth: .infinity, minHeight: 260)
+        .bareRow()
+      }
+      Button(words("Sign out"), action: signOut)
+        .font(.footnote.bold())
+        .buttonStyle(.plain).foregroundStyle(.secondary)
+        .bareRow()
+    }
+    .onBackdrop(isLit: desk.waiting > 0)
+    .safeAreaBar(edge: .top) {
+      ScreenTitle(title: Place.agents.title, caption: "CONNECTED") {
+        if desk.isRead {
+          Text(verbatim: "\(desk.allowed.count)").font(.condensed(.title2))
+        }
       }
     }
-    .navigationTitle(words("Agents"))
+    .placesBar(waiting: desk.waiting)
+    .navigationTitle(Place.agents.title)
+    #if os(iOS)
+      .toolbarVisibility(.hidden, for: .navigationBar)
+    #endif
     .refreshable { await desk.refresh() }
   }
 }
@@ -44,7 +55,8 @@ private struct EndButton: View {
 
   var body: some View {
     Button(words("End access"), role: .destructive) { isEnding = true }
-      .buttonStyle(.bordered)
+      .font(.footnote.bold())
+      .buttonStyle(.glass)
       .disabled(desk.busy.contains(.connection(connection.id)))
       .confirmationDialog(
         words("End access for \(connection.name)?"), isPresented: $isEnding,

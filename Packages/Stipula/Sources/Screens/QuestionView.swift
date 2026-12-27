@@ -19,61 +19,91 @@ struct QuestionView: View {
   private var isOpen: Bool { desk.questions.contains { $0.id == question.id } }
 
   var body: some View {
-    Form {
+    List {
       if !isOpen {
         Label(words("This question is no longer open."), systemImage: "checkmark.circle")
+          .font(.footnote.bold())
+          .bareRow()
       }
-      Section {
-        Text(question.words).textSelection(.enabled)
-        if question.kind == .approval {
-          Label(
-            words("This spends money or can’t be undone."), systemImage: "exclamationmark.triangle"
-          )
-          .foregroundStyle(.orange)
-        }
-        NavigationLink(desk.title(of: question.task) ?? question.task) {
-          TaskView(task: OpenedTask(question.task, desk: desk), desk: desk)
-        }
-        .font(.subheadline)
+      VStack(alignment: .leading, spacing: 10) {
+        QuestionKind(question: question)
+        Text(question.words).font(.mincho(22, relativeTo: .title2)).lineSpacing(5)
+          .textSelection(.enabled)
       }
-      if !question.options.isEmpty {
-        Section(words("Options")) {
-          ForEach(Array(question.options.enumerated()), id: \.offset) { index, option in
-            Button {
-              choice = choice == index ? nil : index
-            } label: {
-              HStack {
-                VStack(alignment: .leading) {
-                  Text(option)
-                  if index == question.recommended {
-                    Text(words("Recommended")).font(.caption).foregroundStyle(.secondary)
-                  }
-                }
-                Spacer()
-                if choice == index { Image(systemName: "checkmark").foregroundStyle(.tint) }
-              }
-            }
-            .foregroundStyle(.primary)
-            .accessibilityAddTraits(choice == index ? .isSelected : [])
-          }
+      .bareRow()
+      NavigationLink {
+        TaskView(task: OpenedTask(question.task, desk: desk), desk: desk)
+      } label: {
+        Text(desk.title(of: question.task) ?? question.task)
+          .font(.footnote).foregroundStyle(.secondary)
+      }
+      .bareRow()
+      ForEach(Array(question.options.enumerated()), id: \.offset) { index, option in
+        OptionRow(
+          option: option, isRecommended: index == question.recommended, isChosen: choice == index
+        ) {
+          choice = choice == index ? nil : index
         }
       }
-      Section(words("In your own words")) {
-        TextField(words("Answer"), text: $typed, axis: .vertical).lineLimit(3...10)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(words("In your own words")).font(.caption.bold()).foregroundStyle(.secondary)
+          .accessibilityHidden(true)
+        Paragraphs(prompt: words("Answer"), text: $typed, lines: 3).font(.subheadline)
       }
+      .plainRow()
     }
-    .toolbar {
-      ToolbarItem(placement: .confirmationAction) {
-        Button(words("Send")) {
-          guard let answer else { return }
-          Task { if await desk.answer(question, answer) { dismiss() } }
+    .scrollDismissesKeyboard(.interactively)
+    .onBackdrop(isLit: desk.waiting > 0)
+    .safeAreaInset(edge: .bottom) {
+      Button {
+        guard let answer else { return }
+        Task { if await desk.answer(question, answer) { dismiss() } }
+      } label: {
+        if let choice {
+          Text(words("Send “\(question.options[choice])”")).lineLimit(2)
+        } else {
+          Text(words("Send"))
         }
-        .disabled(answer == nil || !isOpen || desk.busy.contains(.question(question.id)))
       }
+      .buttonStyle(SignalButtonStyle())
+      .disabled(answer == nil || !isOpen || desk.busy.contains(.question(question.id)))
+      .padding(.horizontal, 16).padding(.bottom, 8)
     }
-    .navigationTitle(words("Question"))
+    .navigationTitle(question.task)
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif
+  }
+}
+
+private struct OptionRow: View {
+  let option: String
+  let isRecommended: Bool
+  let isChosen: Bool
+  let choose: () -> Void
+  @Environment(\.colorScheme) private var colorScheme
+
+  private var paper: Color { colorScheme == .dark ? .black : .white }
+
+  var body: some View {
+    Button(action: choose) {
+      HStack(spacing: 14) {
+        VStack(alignment: .leading, spacing: 1) {
+          Text(option).font(.subheadline.bold())
+          if isRecommended { Text(words("Recommended")).font(.caption) }
+        }
+        Spacer()
+        if isChosen { Image(systemName: "checkmark").font(.subheadline.bold()) }
+      }
+      .padding(.horizontal, 18).padding(.vertical, 10)
+      .frame(minHeight: 50)
+      .foregroundStyle(isChosen ? paper : .primary)
+      .background(isChosen ? Color.primary : .clear, in: .rect(cornerRadius: 16))
+      .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.18)) }
+      .contentShape(.rect(cornerRadius: 16))
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(isChosen ? .isSelected : [])
+    .bareRow(top: 4, bottom: 4)
   }
 }

@@ -100,17 +100,6 @@
         }
       }
     },
-    "Agents that want to connect": {
-      "extractionState": "manual",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "接続したいエージェント"
-          }
-        }
-      }
-    },
     "Allow": {
       "extractionState": "manual",
       "localizations": {
@@ -140,6 +129,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "自分で開いたページに同じ番号が出ている時だけ、許可してください。"
+          }
+        }
+      }
+    },
+    "An agent wants to connect": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接続の願い"
           }
         }
       }
@@ -507,6 +507,17 @@
         }
       }
     },
+    "More": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その他"
+          }
+        }
+      }
+    },
     "Name": {
       "extractionState": "manual",
       "localizations": {
@@ -514,6 +525,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "名前"
+          }
+        }
+      }
+    },
+    "Needs your approval": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要許可"
           }
         }
       }
@@ -628,17 +650,6 @@
         }
       }
     },
-    "Options": {
-      "extractionState": "manual",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "選択肢"
-          }
-        }
-      }
-    },
     "Project": {
       "extractionState": "manual",
       "localizations": {
@@ -705,17 +716,6 @@
         }
       }
     },
-    "Questions": {
-      "extractionState": "manual",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "質問"
-          }
-        }
-      }
-    },
     "Questions from your agents show up here.": {
       "extractionState": "manual",
       "localizations": {
@@ -756,6 +756,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "送る"
+          }
+        }
+      }
+    },
+    "Send “%@”": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」で送る"
           }
         }
       }
@@ -810,7 +821,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "スティプラ"
+            "value": "Stipula"
           }
         }
       }

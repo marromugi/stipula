@@ -10,6 +10,7 @@ package import ServerAPI
 
 package typealias Question = Components.Schemas.Question
 package typealias Asking = Components.Schemas.Asking
+package typealias Holder = Components.Schemas.Holder
 package typealias Connection = Components.Schemas.Connection
 package typealias Project = Components.Schemas.Project
 package typealias OpenTask = Components.Schemas.OpenTask

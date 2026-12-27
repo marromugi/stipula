@@ -11,8 +11,9 @@ struct SignInView: View {
   var body: some View {
     VStack(spacing: 24) {
       Spacer()
-      Text(words("Stipula")).font(.largeTitle.bold())
+      Text(words("Stipula")).font(.mincho(40, relativeTo: .largeTitle))
       Text(words("Answer your agents and see what they work on."))
+        .font(.subheadline)
         .multilineTextAlignment(.center)
         .foregroundStyle(.secondary)
       Spacer()
@@ -30,6 +31,7 @@ struct SignInView: View {
       .overlay { if account.isSigningIn { ProgressView() } }
     }
     .padding(24)
+    .onBackdrop(isLit: false)
   }
 
   private func finish(_ result: Result<ASAuthorization, any Error>) {
@@ -63,12 +65,12 @@ private struct TroubleView: View {
             UIPasteboard.general.string = person
           #endif
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.glass)
       }
     }
     .multilineTextAlignment(.center)
     .padding()
     .frame(maxWidth: .infinity)
-    .background(.quaternary, in: .rect(cornerRadius: 16))
+    .glassEffect(in: .rect(cornerRadius: 16))
   }
 }
