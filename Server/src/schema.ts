@@ -4,7 +4,6 @@ export const MIGRATIONS = [
   CREATE TABLE projects (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
-    repository TEXT,
     lastNumber INTEGER NOT NULL DEFAULT 0
   ) STRICT;
   CREATE TABLE tasks (
@@ -28,8 +27,7 @@ export const MIGRATIONS = [
     session TEXT NOT NULL REFERENCES sessions,
     branch TEXT NOT NULL,
     touches TEXT NOT NULL,
-    readTo INTEGER NOT NULL,
-    startedAt INTEGER NOT NULL,
+    readTo INTEGER NOT NULL DEFAULT 0,
     endedAt INTEGER
   ) STRICT;
   CREATE UNIQUE INDEX oneHolder ON claims (task) WHERE endedAt IS NULL;

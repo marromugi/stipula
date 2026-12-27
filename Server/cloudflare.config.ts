@@ -6,7 +6,6 @@ export default defineConfig({
     name: "stipula",
     entrypoint,
     compatibilityDate: "2026-12-17",
-    compatibilityFlags: ["nodejs_compat"],
     workersDev: true,
     previewUrls: false,
     exports: { Ledger: exports.durableObject({ storage: "sqlite" }) },

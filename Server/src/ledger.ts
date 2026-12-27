@@ -16,6 +16,8 @@ export type Holder = {
   claim: number;
   task: string;
   session: string;
+  place: string;
+  url: string | null;
   branch: string;
   lastSeen: number;
 };
@@ -43,10 +45,10 @@ export type Ask = {
 export type Question = Ask & { id: number; task: string; decision: number | null };
 type Written = { title: string; words: string };
 type Happening =
-  | { kind: "projectAdded"; detail: { id: string; name: string; repository?: string } }
+  | { kind: "projectAdded"; detail: { id: string; name: string } }
   | { kind: "taskAdded"; detail: Written & { state: TaskState; parent?: string; quote?: string } }
   | { kind: "taskEdited"; detail: { before: Written; after: Written } }
-  | { kind: "stateChanged"; detail: { before: TaskState; after: TaskState } }
+  | { kind: "stateChanged"; detail: { before: TaskState; after: TaskState; quote?: string } }
   | { kind: "claimed"; detail: { claim: number; branch: string; touches: string[] } }
   | { kind: "claimEnded"; detail: { claim: number; why: string } }
   | { kind: "noted"; detail: { note: string } }
@@ -82,6 +84,14 @@ type Held<What, Why extends string = never> =
 type Claim = { id: number; task: string; session: string; readTo: number; endedAt: number | null };
 
 const DEVELOPER = "developer";
+const isOver = ({ state }: Task) => state === "done" || state === "dropped";
+/** Whether one of two paths is the other, or holds it. */
+const meets = (one: string, other: string) => {
+  const a = asFolder(one);
+  const b = asFolder(other);
+  return a.startsWith(b) || b.startsWith(a);
+};
+const asFolder = (path: string) => `${path.replace(/\/+$/, "")}/`;
 const writerOf = (session: string) => `session:${session}`;
 
 /** The one place where tasks, who is on them, what was decided, and everything that happened are kept. */
@@ -95,22 +105,18 @@ export class Ledger extends DurableObject {
       const done = this.first<{ count: number }>("SELECT count FROM migrations")?.count ?? 0;
       for (const migration of MIGRATIONS.slice(done)) this.sql.exec(migration);
       this.sql.exec("DELETE FROM migrations");
-      this.sql.exec("INSERT INTO migrations VALUES (?)", MIGRATIONS.length);
+      // An older version may start on what a newer one left, and the newer one comes back after it.
+      this.sql.exec("INSERT INTO migrations VALUES (?)", Math.max(done, MIGRATIONS.length));
     });
   }
 
   // What the developer does.
 
-  addProject(id: string, name: string, repository?: string): Yes | No<"taken"> {
+  addProject(id: string, name: string): Yes | No<"taken"> {
     return this.write(() => {
       if (this.first("SELECT 1 FROM projects WHERE id = ?", id)) return no("taken");
-      this.sql.exec(
-        "INSERT INTO projects (id, name, repository) VALUES (?, ?, ?)",
-        id,
-        name,
-        repository ?? null,
-      );
-      this.record(DEVELOPER, null, { kind: "projectAdded", detail: { id, name, repository } });
+      this.sql.exec("INSERT INTO projects (id, name) VALUES (?, ?)", id, name);
+      this.record(DEVELOPER, null, { kind: "projectAdded", detail: { id, name } });
       return { ok: true };
     });
   }
@@ -122,10 +128,11 @@ export class Ledger extends DurableObject {
     id: string,
     version: number,
     { title, words }: { title: string; words: string },
-  ): Yes | No<"notFound" | "changedSince"> {
+  ): Yes | No<"notFound" | "over" | "changedSince"> {
     return this.write(() => {
       const task = this.task(id);
       if (!task) return no("notFound");
+      if (isOver(task)) return no("over");
       if (task.version !== version) return no("changedSince");
       this.sql.exec(
         "UPDATE tasks SET title = ?, words = ?, version = version + 1 WHERE id = ?",
@@ -140,12 +147,16 @@ export class Ledger extends DurableObject {
       return { ok: true };
     });
   }
-  acceptTask(id: string): Yes | No<"notFound" | "notProposed"> {
+  /** `heard` is a yes given in conversation, with the session that heard it. */
+  acceptTask(
+    id: string,
+    heard?: { session: string; quote: string },
+  ): Yes | No<"notFound" | "notProposed"> {
     return this.write(() => {
       const task = this.task(id);
       if (!task) return no("notFound");
       if (task.state !== "proposed") return no("notProposed");
-      this.setState(DEVELOPER, task, "ready");
+      this.setState(heard ? writerOf(heard.session) : DEVELOPER, task, "ready", heard?.quote);
       return { ok: true };
     });
   }
@@ -154,7 +165,7 @@ export class Ledger extends DurableObject {
     return this.write(() => {
       const task = this.task(id);
       if (!task) return no("notFound");
-      if (task.state === "done" || task.state === "dropped") return no("over");
+      if (isOver(task)) return no("over");
       this.endClaim(DEVELOPER, id, "dropped");
       this.setState(DEVELOPER, task, "dropped");
       return { ok: true };
@@ -166,13 +177,14 @@ export class Ledger extends DurableObject {
     );
   }
   /** Answering again replaces the answer before, which stays in the history. */
-  answer(question: number, what: string): Yes<{ decision: number }> | No<"notFound"> {
+  answer(question: number, what: string): Yes<{ decision: number }> | No<"notFound" | "over"> {
     return this.write(() => {
-      const task = this.question(question)?.task;
-      if (task === undefined) return no("notFound");
+      const task = this.task(this.question(question)?.task ?? "");
+      if (!task) return no("notFound");
+      if (isOver(task)) return no("over");
       return {
         ok: true,
-        decision: this.newDecision(DEVELOPER, task, {
+        decision: this.newDecision(DEVELOPER, task.id, {
           what,
           why: "",
           source: { by: "developer" },
@@ -186,20 +198,22 @@ export class Ledger extends DurableObject {
 
   /** With the developer's words, it is what they asked for; without them, it waits for their yes, unless it is part of a task they accepted. */
   proposeTask(
-    session: Session,
+    session: string,
     {
       quote,
       ...input
     }: { project: string; parent?: string; title: string; words: string; quote?: string },
   ) {
     return this.write(() => {
-      this.meet(session);
       const parent = input.parent === undefined ? undefined : this.task(input.parent);
       const isWanted = quote !== undefined || parent?.state === "ready";
-      return this.newTask(writerOf(session.id), isWanted ? "ready" : "proposed", input, quote);
+      return this.newTask(writerOf(session), isWanted ? "ready" : "proposed", input, quote);
     });
   }
-  /** `takeOver` says why the session that holds it is not coming back. */
+  /**
+   * `takeOver` names the claim that is not coming back, so that whoever took it over since stays, and says why.
+   * All that others did on the task is unread to begin with, as nobody knows what the holder before had read.
+   */
   claimTask(
     session: Session,
     {
@@ -207,9 +221,19 @@ export class Ledger extends DurableObject {
       branch,
       touches,
       takeOver,
-    }: { task: string; branch: string; touches: string[]; takeOver?: string },
+    }: {
+      task: string;
+      branch: string;
+      touches: string[];
+      takeOver?: { claim: number; why: string };
+    },
   ):
-    | Yes<{ claim: number; task: Task; overlaps: (Holder & { touches: string[] })[] }>
+    | Yes<{
+        claim: number;
+        task: Task;
+        overlaps: (Holder & { touches: string[] })[];
+        unread: Event[];
+      }>
     | No<"notFound" | "notReady">
     | (No<"taken"> & { holder: Holder }) {
     return this.write(() => {
@@ -218,26 +242,23 @@ export class Ledger extends DurableObject {
       if (!task) return no("notFound");
       if (task.state !== "ready") return no("notReady");
       const holder = this.holder(id);
-      if (holder && takeOver === undefined) return { ...no("taken"), holder };
-      if (holder) this.endClaim(writerOf(session.id), id, `taken over: ${takeOver}`);
-      const overlaps = this.holders().flatMap(({ touches: theirs, ...other }) => {
-        const both = theirs.filter((place) => touches.includes(place));
+      if (holder && holder.claim !== takeOver?.claim) return { ...no("taken"), holder };
+      const writer = writerOf(session.id);
+      if (holder && takeOver) this.endClaim(writer, id, takeOver.why);
+      const overlaps = this.holders(task.project).flatMap(({ touches: theirs, ...other }) => {
+        const both = theirs.filter((path) => touches.some((mine) => meets(path, mine)));
         return both.length > 0 ? [{ ...other, touches: both }] : [];
       });
       const claim = this.insert(
-        "INSERT INTO claims (task, session, branch, touches, readTo, startedAt) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO claims (task, session, branch, touches) VALUES (?, ?, ?, ?)",
         id,
         session.id,
         branch,
         JSON.stringify(touches),
-        this.last(),
-        Date.now(),
       );
-      this.record(writerOf(session.id), id, {
-        kind: "claimed",
-        detail: { claim, branch, touches },
-      });
-      return { ok: true, claim, task, overlaps };
+      this.record(writer, id, { kind: "claimed", detail: { claim, branch, touches } });
+      const unread = this.unreadOf({ task: id, session: session.id, readTo: 0 });
+      return { ok: true, claim, task, overlaps, unread };
     });
   }
   checkIn(claim: number, readTo?: number, note?: string): Held<unknown> {
@@ -270,12 +291,17 @@ export class Ledger extends DurableObject {
       settles?: Settled;
     },
     readTo?: number,
-  ): Held<{ decision: number }, "notOfThisTask" | "replacedAlready" | "developersToAnswer"> {
+  ): Held<
+    { decision: number },
+    "notOfThisTask" | "answeredAlready" | "replacedAlready" | "developersToAnswer"
+  > {
     return this.hold(claim, readTo, ({ task, session }) => {
       const { settles, source } = decision;
       const isGuess = source.by === "session";
       if (settles && "question" in settles) {
-        if (this.question(settles.question)?.task !== task) return no("notOfThisTask");
+        const question = this.question(settles.question);
+        if (question?.task !== task) return no("notOfThisTask");
+        if (question.decision !== null) return no("answeredAlready");
         if (isGuess) return no("developersToAnswer");
       }
       if (settles && "decision" in settles) {
@@ -309,9 +335,11 @@ export class Ledger extends DurableObject {
     });
   }
   /** For a command that waits. It marks nothing read, so an answer that is lost on the way comes again. */
-  unread(claim: number): Event[] | "ended" {
+  unread(claim: number): Held<unknown> {
     const held = this.claim(claim);
-    return held && held.endedAt === null ? this.unreadOf(held) : "ended";
+    if (!held) return no("notFound");
+    if (held.endedAt !== null) return { ...no("ended"), holder: this.holder(held.task) };
+    return { ok: true, unread: this.unreadOf(held) };
   }
 
   // What both read.
@@ -344,7 +372,7 @@ export class Ledger extends DurableObject {
       "decision IS NULL AND (SELECT state FROM tasks WHERE id = task) IN ('proposed', 'ready')",
     );
   }
-  /** Everything that ever happened, from which the rest can be told. */
+  /** Everything that was done to the projects and their tasks. */
   history(after = 0, most = 1000): Event[] {
     return this.eventsWhere(
       "seq IN (SELECT seq FROM events WHERE seq > ? ORDER BY seq LIMIT ?)",
@@ -421,10 +449,12 @@ export class Ledger extends DurableObject {
   private claim = (id: number) => this.first<Claim>("SELECT * FROM claims WHERE id = ?", id);
   private question = (id: number) => this.questionsWhere("id = ?", id)[0];
 
-  private holders(): (Holder & { touches: string[] })[] {
+  private holders(project?: string): (Holder & { touches: string[] })[] {
     return this.all<Holder & { touches: string }>(
-      `SELECT claims.id AS claim, task, session, branch, touches, lastSeen
-       FROM claims JOIN sessions ON sessions.id = session WHERE endedAt IS NULL ORDER BY claims.id`,
+      `SELECT claims.id AS claim, task, session, place, url, branch, touches, lastSeen
+       FROM claims JOIN sessions ON sessions.id = session JOIN tasks ON tasks.id = task
+       WHERE endedAt IS NULL AND project = coalesce(?, project) ORDER BY claims.id`,
+      project ?? null,
     ).map((holder) => ({ ...holder, touches: JSON.parse(holder.touches) as string[] }));
   }
   private holder(task: string): Holder | undefined {
@@ -473,9 +503,12 @@ export class Ledger extends DurableObject {
     this.record(writer, id, { kind: "taskAdded", detail: { parent, title, words, state, quote } });
     return { ok: true, task: id, state };
   }
-  private setState(writer: string, { id, state }: Task, next: TaskState): void {
+  private setState(writer: string, { id, state }: Task, next: TaskState, quote?: string): void {
     this.sql.exec("UPDATE tasks SET state = ? WHERE id = ?", next, id);
-    this.record(writer, id, { kind: "stateChanged", detail: { before: state, after: next } });
+    this.record(writer, id, {
+      kind: "stateChanged",
+      detail: { before: state, after: next, quote },
+    });
   }
   private newDecision(
     writer: string,
@@ -519,7 +552,7 @@ export class Ledger extends DurableObject {
     this.record(writer, task, { kind: "claimEnded", detail: { claim: holder.claim, why } });
     return true;
   }
-  private unreadOf({ task, session, readTo }: Claim): Event[] {
+  private unreadOf({ task, session, readTo }: Pick<Claim, "task" | "session" | "readTo">): Event[] {
     return this.eventsWhere(
       "task = ? AND seq > ? AND writer <> ?",
       task,
@@ -537,7 +570,9 @@ export class Ledger extends DurableObject {
       const claim = this.claim(id);
       if (!claim) return no("notFound");
       if (claim.endedAt !== null) return { ...no("ended"), holder: this.holder(claim.task) };
-      const upTo = Math.max(claim.readTo, Math.min(readTo ?? 0, this.last()));
+      // A number nothing has yet was never given out, so it says nothing of what was read.
+      const isGiven = readTo !== undefined && readTo <= this.last();
+      const upTo = isGiven ? Math.max(claim.readTo, readTo) : claim.readTo;
       this.sql.exec("UPDATE claims SET readTo = ? WHERE id = ?", upTo, id);
       this.sql.exec("UPDATE sessions SET lastSeen = ? WHERE id = ?", Date.now(), claim.session);
       const read = { ...claim, readTo: upTo };
