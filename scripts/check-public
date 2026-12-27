@@ -1,0 +1,17 @@
+#!/bin/sh
+# Fails when a tracked file or a commit holds something that shouldn't be public and can be told by its shape.
+set -u
+cd "$(git rev-parse --show-toplevel)" || exit 2
+emails='[[:alnum:]._%+-]+@[[:alnum:]-]+(\.[[:alnum:]-]+)*\.[[:alpha:]]{2,}'
+private='claude\.ai/(code|chat|artifact)|session_[[:alnum:]]{16}|/Users/[[:alnum:]]|BEGIN [A-Z ]*PRIVATE KEY'
+allowed='noreply@anthropic\.com|[[:alnum:]+-]+@users\.noreply\.github\.com|noreply@github\.com|git@github\.com|@example\.(com|org)'
+found=$(
+  { git grep -InE "$emails|$private" -- . ':!scripts/check-public' ':!*pnpm-lock.yaml'
+    git log --format='commit %h %an <%ae> %cn <%ce> %s %b' HEAD; } |
+    sed -E "s/$allowed//g" | grep -E "$emails|$private"
+)
+[ -z "$found" ] && exit 0
+# CI logs are public too: say where, never what.
+echo "found something that should not be public:" >&2
+printf '%s\n' "$found" | sed -E 's/^(commit [0-9a-f]+).*/\1/; s/^([^:]+:[0-9]+):.*/\1/' | grep -E '^(commit [0-9a-f]+|[^:]+:[0-9]+)$' >&2
+exit 1
