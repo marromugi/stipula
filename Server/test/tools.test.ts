@@ -221,7 +221,6 @@ it("logs a bug by its kind, and tells nothing of what it said", async () => {
 });
 
 it("is still not reached from outside", async () => {
-  expect((await exports.default.fetch("https://example.com/mcp", { method: "POST" })).status).toBe(
-    404,
-  );
+  const asked = await exports.default.fetch("https://example.com/mcp", { method: "POST" });
+  expect(asked.status).toBe(404);
 });

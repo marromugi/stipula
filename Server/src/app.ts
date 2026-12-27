@@ -17,6 +17,8 @@ import {
   Projects,
   QuestionId,
   Questions,
+  SignedIn,
+  SignInInput,
   TaskAdded,
   TaskEdit,
   TaskId,
@@ -24,6 +26,7 @@ import {
   TaskReading,
 } from "./contract";
 import type { Ledger } from "./ledger";
+import { isSession, personFromApple, sessionToken } from "./signin";
 
 const LARGEST_BODY = 256 * 1024;
 const MOST_EVENTS = 1000;
@@ -66,10 +69,10 @@ const conflict = (description: string) => ({ 409: problemResponse(description) }
 const onTask = { params: z.object({ task: TaskId }) };
 const security = [{ session: [] }];
 
-/** What the developer does, from the iPhone. `isDeveloper` says whether a request comes from them. */
+/** What the developer does, from the iPhone. */
 export function appFor(
   ledger: DurableObjectStub<Ledger>,
-  isDeveloper: (request: Request) => Promise<boolean>,
+  { APPLE_CLIENT_ID, SESSION_SECRET }: Pick<Env, "APPLE_CLIENT_ID" | "SESSION_SECRET">,
 ) {
   const app = new OpenAPIHono({
     defaultHook: (result, c) => (result.success ? undefined : c.json(problem("invalid"), 400)),
@@ -91,9 +94,6 @@ export function appFor(
   });
   app.use(
     "/v1/*",
-    createMiddleware(async (c, next) =>
-      (await isDeveloper(c.req.raw)) ? next() : c.json(problem("signedOut"), 401),
-    ),
     // The library passes over a body of another type, or of none, as if it were empty.
     createMiddleware(async (c, next) => {
       const type = c.req.header("content-type")?.split(";")[0]?.trim().toLowerCase();
@@ -106,6 +106,38 @@ export function appFor(
       return next();
     }),
     bodyLimit({ maxSize: LARGEST_BODY, onError: (c) => c.json(problem("tooLarge"), 413) }),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/v1/sessions",
+      operationId: "signIn",
+      request: body(SignInInput),
+      responses: {
+        200: json("Signed in", SignedIn),
+        ...always,
+        401: problemResponse("Apple did not vouch for this token"),
+        403: problemResponse("`notYours`: someone else is the developer here"),
+      },
+    }),
+    async (c) => {
+      const { identityToken, nonce } = c.req.valid("json");
+      const person = await personFromApple(identityToken, nonce, APPLE_CLIENT_ID);
+      if (!person) return c.json(problem("signedOut"), 401);
+      if (!(await ledger.belongsTo(person))) return c.json(problem("notYours"), 403);
+      return c.json({ token: await sessionToken(SESSION_SECRET) }, 200);
+    },
+  );
+  // Everything below is the developer's alone.
+  app.use(
+    "/v1/*",
+    createMiddleware(async (c, next) => {
+      const token = c.req.header("authorization")?.match(/^Bearer (.+)$/)?.[1];
+      return token && (await isSession(token, SESSION_SECRET))
+        ? next()
+        : c.json(problem("signedOut"), 401);
+    }),
   );
 
   app.openapi(

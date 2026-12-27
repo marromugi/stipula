@@ -18,6 +18,6 @@ scripts/check-public
 
 ## いまの状態
 
-`Server/src/ledger.ts` が台帳、`Server/src/tools.ts` がエージェントの使う MCP の道具、`Server/src/app.ts` がアプリの使う HTTP の口。サインインがまだないので、外からは呼べない。
+`Server/src/ledger.ts` が台帳、`Server/src/tools.ts` がエージェントの使う MCP の道具、`Server/src/app.ts` がアプリの使う HTTP の口。アプリの口は「Appleでサインイン」で入り、最初に入った人が開発者になる。MCP は、iPhone で許可する仕組みがまだないので、外からは呼べない。
 
 アプリとの約束は `Server/openapi.json`。`Server/src/contract.ts` と `app.ts` から `pnpm openapi` で書き出し、Swift の通信のコードはここから生成する。手では直さない。

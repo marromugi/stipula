@@ -1,4 +1,4 @@
-import { defineConfig, exports } from "cf/config";
+import { bindings, defineConfig, exports } from "cf/config";
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 export default defineConfig({
@@ -9,6 +9,10 @@ export default defineConfig({
     workersDev: true,
     previewUrls: false,
     exports: { Ledger: exports.durableObject({ storage: "sqlite" }) },
+    env: {
+      APPLE_CLIENT_ID: bindings.text<string>("com.marromugi.stipula"),
+      SESSION_SECRET: bindings.secret(),
+    },
     // Requests hold tasks and answers, so nothing of them is logged.
     observability: {
       enabled: true,
