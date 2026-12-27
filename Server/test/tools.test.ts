@@ -1,6 +1,7 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { Ledger } from "../src/ledger";
 import { handleMcp } from "../src/tools";
@@ -169,6 +170,8 @@ it("takes nothing that is empty, out of range or half said, and writes nothing t
     refusal("record_decision", { ...made, settles: { decision: 1, question: 1 } }),
     refusal("ask", { ...asked, recommended: 1 }),
     refusal("ask", { ...asked, options: [], recommended: 0 }),
+    refusal("ask", { ...asked, recommended: -1 }),
+    refusal("ask", { ...asked, options: ["1", "2", "3", "4", "5", "6", "7"] }),
     refusal("ask", { ...asked, kind: "other" }),
     refusal("claim_task", { ...claiming, session: { ...session, url: "javascript:alert(1)" } }),
     refusal("claim_task", { ...claiming, take_over: { claim: 1, why: "" } }),
@@ -178,7 +181,39 @@ it("takes nothing that is empty, out of range or half said, and writes nothing t
   ]);
   expect(refused).toEqual(refused.map(() => true));
   expect(await ledger.history()).toEqual(before);
+  const most = { ...asked, options: ["1", "2", "3", "4", "5", "6"] };
+  expect(await call("ask", most)).toMatchObject({ ok: true });
   expect(await call("read_task", { task: "app-9" })).toEqual({ ok: false, why: "notFound" });
+});
+
+it("takes no argument it does not know, in any tool", async () => {
+  const objectsIn = (schema: unknown): object[] => {
+    if (typeof schema !== "object" || schema === null) return [];
+    const inside = Object.values(schema).flatMap(objectsIn);
+    return "type" in schema && schema.type === "object" ? [schema, ...inside] : inside;
+  };
+  const { tools } = await client.listTools();
+  const objects = tools.flatMap(({ inputSchema }) => objectsIn(inputSchema));
+  expect(objects.length).toBeGreaterThan(tools.length);
+  expect(objects).toEqual(objects.map((schema) => ({ ...schema, additionalProperties: false })));
+});
+
+it("lets go of a task with something unread, for another to carry on", async () => {
+  await call("claim_task", claiming);
+  const ending = { claim: 1, outcome: "released", summary: "half way" };
+  expect(await call("end_task", ending)).toMatchObject({ ok: true });
+  expect(await ledger.listTasks()).toMatchObject([{ id: "app-1", state: "ready" }]);
+});
+
+it("logs a bug by its kind, and tells nothing of what it said", async () => {
+  const log = vi.spyOn(console, "error").mockReturnValue();
+  await runInDurableObject(ledger, (_, { storage }) => {
+    storage.sql.exec("DROP INDEX eventsOfTask; DROP TABLE events");
+  });
+  const failed = await client.callTool({ name: "read_task", arguments: { task: "app-1" } });
+  expect(failed.isError).toBe(true);
+  expect(JSON.stringify(failed)).not.toContain("events");
+  expect(log.mock.calls).toEqual([[JSON.stringify({ event: "tool_failed", error: "Error" })]]);
 });
 
 it("is still not reached from outside", async () => {

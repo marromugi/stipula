@@ -32,9 +32,20 @@ const seen = number
   .optional()
   .describe('The highest "seq" you have read and followed on this task');
 
-const answer = (result: object) => ({
-  content: [{ type: "text" as const, text: JSON.stringify(result) }],
-});
+const say = (words: string) => ({ content: [{ type: "text" as const, text: words }] });
+/** A refusal is an answer like any other. A bug is logged by its kind alone, as its message may hold what a task says. */
+async function answer(asked: Promise<object | undefined>) {
+  try {
+    return say(JSON.stringify((await asked) ?? { ok: false, why: "notFound" }));
+  } catch (error) {
+    const kind = error instanceof Error ? error.name : "unknown";
+    console.error(JSON.stringify({ event: "tool_failed", error: kind }));
+    return {
+      ...say("Stipula failed. Whether it was written is not known: read the task."),
+      isError: true,
+    };
+  }
+}
 
 /** What an agent can do, whichever it is: nothing here needs more than MCP itself. */
 function toolsFor(ledger: DurableObjectStub<Ledger>): McpServer {
@@ -55,7 +66,7 @@ function toolsFor(ledger: DurableObjectStub<Ledger>): McpServer {
         'The open tasks, oldest first. One can be claimed when its state is "ready" and it has no holder.',
       inputSchema: z.strictObject({ project: line.optional() }),
     },
-    async ({ project }) => answer(await ledger.listTasks(project)),
+    async ({ project }) => answer(ledger.listTasks(project)),
   );
   server.registerTool(
     "read_task",
@@ -64,7 +75,7 @@ function toolsFor(ledger: DurableObjectStub<Ledger>): McpServer {
       description: "One task: its words, the decisions that stand, its questions and its history.",
       inputSchema: z.strictObject({ task: line }),
     },
-    async ({ task }) => answer((await ledger.readTask(task)) ?? { ok: false, why: "notFound" }),
+    async ({ task }) => answer(ledger.readTask(task)),
   );
   server.registerTool(
     "propose_task",
@@ -81,7 +92,7 @@ function toolsFor(ledger: DurableObjectStub<Ledger>): McpServer {
         quote: quote.optional(),
       }),
     },
-    async ({ session: id, ...task }) => answer(await ledger.proposeTask(id, task)),
+    async ({ session: id, ...task }) => answer(ledger.proposeTask(id, task)),
   );
   server.registerTool(
     "claim_task",
@@ -104,7 +115,7 @@ function toolsFor(ledger: DurableObjectStub<Ledger>): McpServer {
       }),
     },
     async ({ session: who, take_over: takeOver, ...task }) =>
-      answer(await ledger.claimTask(who, { ...task, takeOver })),
+      answer(ledger.claimTask(who, { ...task, takeOver })),
   );
   server.registerTool(
     "check_in",
@@ -113,7 +124,7 @@ function toolsFor(ledger: DurableObjectStub<Ledger>): McpServer {
       description: "Read what changed on your task, and say in a line how far you are.",
       inputSchema: z.strictObject({ claim, seen, note: text.optional() }),
     },
-    async ({ claim: held, seen: readTo, note }) => answer(await ledger.checkIn(held, readTo, note)),
+    async ({ claim: held, seen: readTo, note }) => answer(ledger.checkIn(held, readTo, note)),
   );
   server.registerTool(
     "record_decision",
@@ -136,7 +147,7 @@ function toolsFor(ledger: DurableObjectStub<Ledger>): McpServer {
     async ({ claim: held, seen: readTo, quote: said, ...decision }) => {
       const source =
         said === undefined ? ({ by: "session" } as const) : ({ by: "heard", quote: said } as const);
-      return answer(await ledger.decide(held, { ...decision, source }, readTo));
+      return answer(ledger.decide(held, { ...decision, source }, readTo));
     },
   );
   server.registerTool(
@@ -161,8 +172,7 @@ function toolsFor(ledger: DurableObjectStub<Ledger>): McpServer {
           { error: "recommended is not one of the options" },
         ),
     },
-    async ({ claim: held, seen: readTo, ...asked }) =>
-      answer(await ledger.ask(held, asked, readTo)),
+    async ({ claim: held, seen: readTo, ...asked }) => answer(ledger.ask(held, asked, readTo)),
   );
   server.registerTool(
     "end_task",
@@ -180,7 +190,7 @@ function toolsFor(ledger: DurableObjectStub<Ledger>): McpServer {
       }),
     },
     async ({ claim: held, seen: readTo, outcome, summary }) =>
-      answer(await ledger.endTask(held, outcome, summary, readTo)),
+      answer(ledger.endTask(held, outcome, summary, readTo)),
   );
   return server;
 }
