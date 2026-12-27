@@ -59,7 +59,4 @@ export const MIGRATIONS = [
   ) STRICT;
   CREATE INDEX eventsOfTask ON events (task, seq);
   `,
-  `
-  CREATE TABLE owner (only INTEGER PRIMARY KEY CHECK (only = 1), person TEXT NOT NULL) STRICT;
-  `,
 ];

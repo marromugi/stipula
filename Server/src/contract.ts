@@ -14,7 +14,6 @@ export const Problem = z
     code: z.enum([
       "invalid",
       "signedOut",
-      "notYours",
       "notFound",
       "taken",
       "over",
@@ -45,6 +44,17 @@ export const SignInInput = z
 export const SignedIn = z
   .object({ token: z.string().openapi({ description: "The bearer token of every other request" }) })
   .openapi("SignedIn");
+
+export const NotYours = z
+  .object({
+    code: z.literal("notYours"),
+    person: z
+      .string()
+      .openapi({
+        description: "Who Apple says this is, for the developer to set as DEVELOPER_APPLE_ID",
+      }),
+  })
+  .openapi("NotYours");
 
 export const ProjectId = z
   .string()

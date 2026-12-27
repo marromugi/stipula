@@ -6,7 +6,12 @@ export default defineConfig({
     cloudflareTest({
       config: true,
       remoteBindings: false,
-      miniflare: { bindings: { SESSION_SECRET: "a made-up secret for tests" } },
+      miniflare: {
+        bindings: {
+          DEVELOPER_APPLE_ID: "the developer",
+          SESSION_SECRET: "a made-up secret for tests",
+        },
+      },
     }),
   ],
   test: { testTimeout: 20_000, include: ["test/**/*.test.ts"] },

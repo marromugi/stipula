@@ -10,6 +10,7 @@ import {
   AnswerInput,
   History,
   HistoryPart,
+  NotYours,
   OpenTasks,
   Problem,
   Project,
@@ -72,7 +73,11 @@ const security = [{ session: [] }];
 /** What the developer does, from the iPhone. */
 export function appFor(
   ledger: DurableObjectStub<Ledger>,
-  { APPLE_CLIENT_ID, SESSION_SECRET }: Pick<Env, "APPLE_CLIENT_ID" | "SESSION_SECRET">,
+  {
+    APPLE_CLIENT_ID,
+    DEVELOPER_APPLE_ID,
+    SESSION_SECRET,
+  }: Pick<Env, "APPLE_CLIENT_ID" | "DEVELOPER_APPLE_ID" | "SESSION_SECRET">,
 ) {
   const app = new OpenAPIHono({
     defaultHook: (result, c) => (result.success ? undefined : c.json(problem("invalid"), 400)),
@@ -118,14 +123,14 @@ export function appFor(
         200: json("Signed in", SignedIn),
         ...always,
         401: problemResponse("Apple did not vouch for this token"),
-        403: problemResponse("`notYours`: someone else is the developer here"),
+        403: json("Someone other than the developer", NotYours),
       },
     }),
     async (c) => {
       const { identityToken, nonce } = c.req.valid("json");
       const person = await personFromApple(identityToken, nonce, APPLE_CLIENT_ID);
       if (!person) return c.json(problem("signedOut"), 401);
-      if (!(await ledger.belongsTo(person))) return c.json(problem("notYours"), 403);
+      if (person !== DEVELOPER_APPLE_ID) return c.json({ code: "notYours" as const, person }, 403);
       return c.json({ token: await sessionToken(SESSION_SECRET) }, 200);
     },
   );

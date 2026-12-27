@@ -11,6 +11,8 @@ export default defineConfig({
     exports: { Ledger: exports.durableObject({ storage: "sqlite" }) },
     env: {
       APPLE_CLIENT_ID: bindings.text<string>("com.marromugi.stipula"),
+      // Nobody gets in until it is set. Whoever is refused is told their own.
+      DEVELOPER_APPLE_ID: bindings.secret(),
       SESSION_SECRET: bindings.secret(),
     },
     // Requests hold tasks and answers, so nothing of them is logged.

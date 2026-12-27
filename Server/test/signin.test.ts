@@ -1,8 +1,9 @@
 import { env, exports } from "cloudflare:workers";
-import { sign } from "hono/jwt";
+import { decode, sign } from "hono/jwt";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { appFor } from "../src/app";
+import { sessionToken } from "../src/signin";
 
 const NONCE = "a made-up nonce of the app";
 const APPLE = "https://appleid.apple.com";
@@ -72,29 +73,30 @@ const signIn = async (identityToken: string, nonce = NONCE) => {
 const reach = async (token: string) =>
   (await app.request("/v1/projects", { headers: { authorization: `Bearer ${token}` } })).status;
 
-it("lets in the first to sign in, each time, and nobody else", async () => {
+it("lets in the developer, whoever came before, and nobody else", async () => {
+  expect(await signIn(await vouched({ sub: "someone else" }))).toEqual({
+    status: 403,
+    said: { code: "notYours", person: "someone else" },
+  });
   const { status, said } = await signIn(await vouched());
   expect(status).toBe(200);
   expect(await reach(said.token ?? "")).toBe(200);
-  expect(await signIn(await vouched({ sub: "someone else" }))).toEqual({
-    status: 403,
-    said: { code: "notYours" },
-  });
+  const { exp } = z.object({ exp: z.number() }).parse(decode(said.token ?? "").payload);
+  expect(Math.abs(exp - seconds() - 180 * 24 * 60 * 60)).toBeLessThan(60);
   // Apple's clock runs a little ahead.
   expect((await signIn(await vouched({ iat: seconds() + 30 }))).status).toBe(200);
 });
 
-it("takes only Apple's word, for this app and this attempt, and makes nobody the developer by another", async () => {
+it("takes only Apple's word, for this app and this attempt", async () => {
   const other = await pair();
   if (!("privateKey" in other)) throw new Error("not a pair");
   const refused = { status: 401, said: { code: "signedOut" } };
-  const stranger = { sub: "stranger" };
-  expect(await signIn(await vouched(stranger, other.privateKey))).toEqual(refused);
-  expect(await signIn(await vouched({ ...stranger, aud: "com.example.other" }))).toEqual(refused);
-  expect(await signIn(await vouched({ ...stranger, iss: "https://example.com" }))).toEqual(refused);
-  expect(await signIn(await vouched({ ...stranger, exp: seconds() - 1 }))).toEqual(refused);
-  expect(await signIn(await vouched({ ...stranger, nonce: undefined }))).toEqual(refused);
-  expect(await signIn(await vouched(stranger), "another nonce of the app")).toEqual(refused);
+  expect(await signIn(await vouched({}, other.privateKey))).toEqual(refused);
+  expect(await signIn(await vouched({ aud: "com.example.other" }))).toEqual(refused);
+  expect(await signIn(await vouched({ iss: "https://example.com" }))).toEqual(refused);
+  expect(await signIn(await vouched({ exp: seconds() - 1 }))).toEqual(refused);
+  expect(await signIn(await vouched({ nonce: undefined }))).toEqual(refused);
+  expect(await signIn(await vouched(), "another nonce of the app")).toEqual(refused);
   expect(await signIn("not a token")).toEqual(refused);
   expect(await signIn("e30.bnVsbA.e30")).toEqual(refused);
   expect((await signIn(await vouched())).status).toBe(200);
@@ -125,7 +127,18 @@ it("fails, and says nobody signed in, when Apple can't be asked", async () => {
   expect(JSON.stringify(log.mock.calls)).not.toContain(token);
 });
 
-it("is what answers from outside", async () => {
-  expect((await exports.default.fetch("https://example.com/v1/projects")).status).toBe(401);
-  expect((await exports.default.fetch("https://example.com/openapi.json")).status).toBe(200);
+it("is what answers from outside, with one ledger whatever the address", async () => {
+  const ask = (path: string, init?: RequestInit) => exports.default.fetch(`https://${path}`, init);
+  expect((await ask("example.com/v1/projects")).status).toBe(401);
+  expect((await ask("example.com/openapi.json")).status).toBe(200);
+  const headers = {
+    authorization: `Bearer ${await sessionToken(env.SESSION_SECRET)}`,
+    "content-type": "application/json",
+  };
+  const project = { id: "app", name: "App" };
+  await ask("example.com/v1/projects", { method: "POST", headers, body: JSON.stringify(project) });
+  expect(await (await ask("example.org/v1/projects", { headers })).json()).toEqual({
+    projects: [project],
+  });
+  expect(await exports.Ledger.getByName("mine").listProjects()).toEqual([project]);
 });

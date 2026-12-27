@@ -117,12 +117,6 @@ export class Ledger extends DurableObject {
     });
   }
 
-  /** The first to sign in is the developer from then on, and nobody else ever is. */
-  belongsTo(person: string): boolean {
-    this.sql.exec("INSERT INTO owner VALUES (1, ?) ON CONFLICT DO NOTHING", person);
-    return this.first<{ person: string }>("SELECT person FROM owner")?.person === person;
-  }
-
   // What the developer does.
 
   addProject(id: string, name: string): Yes | No<"taken"> {

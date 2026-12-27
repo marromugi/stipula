@@ -32,7 +32,6 @@
             "enum": [
               "invalid",
               "signedOut",
-              "notYours",
               "notFound",
               "taken",
               "over",
@@ -46,6 +45,25 @@
         },
         "required": [
           "code"
+        ]
+      },
+      "NotYours": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "notYours"
+            ]
+          },
+          "person": {
+            "type": "string",
+            "description": "Who Apple says this is, for the developer to set as DEVELOPER_APPLE_ID"
+          }
+        },
+        "required": [
+          "code",
+          "person"
         ]
       },
       "SignInInput": {
@@ -1100,11 +1118,11 @@
             }
           },
           "403": {
-            "description": "`notYours`: someone else is the developer here",
+            "description": "Someone other than the developer",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem"
+                  "$ref": "#/components/schemas/NotYours"
                 }
               }
             }
