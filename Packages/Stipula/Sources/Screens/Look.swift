@@ -77,17 +77,20 @@ extension View {
   func onBackdrop(isLit: Bool) -> some View {
     listStyle(.plain)
       .scrollContentBackground(.hidden)
+      .scrollEdgeEffectStyle(.soft, for: .top)
       .background { Backdrop(isLit: isLit) }
   }
 
   /// A row without a ground, as wide as the headings.
-  func plainRow() -> some View {
+  func plainRow(top: CGFloat = 12, bottom: CGFloat = 12) -> some View {
     listRowBackground(Color.clear)
-      .listRowInsets(.init(top: 12, leading: 20, bottom: 12, trailing: 20))
+      .listRowInsets(.init(top: top, leading: 20, bottom: bottom, trailing: 20))
   }
 
   /// A row that no line is drawn under.
-  func bareRow() -> some View { plainRow().listRowSeparator(.hidden) }
+  func bareRow(top: CGFloat = 12, bottom: CGFloat = 12) -> some View {
+    plainRow(top: top, bottom: bottom).listRowSeparator(.hidden)
+  }
 }
 
 /// The top of a screen that a tab opens. It stays while the list under it moves.
@@ -130,8 +133,7 @@ struct Heading: View {
     }
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isHeader)
-    .bareRow()
-    .listRowInsets(.init(top: 18, leading: 20, bottom: 0, trailing: 20))
+    .bareRow(top: 18, bottom: 0)
   }
 }
 
@@ -159,6 +161,7 @@ struct SignalButtonStyle: ButtonStyle {
       .frame(maxWidth: .infinity, minHeight: 48)
       .background(.signal, in: .rect(cornerRadius: 24))
       .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.35)
+      .background(.background, in: .rect(cornerRadius: 24))
   }
 }
 

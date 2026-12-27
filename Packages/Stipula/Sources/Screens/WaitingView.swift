@@ -116,6 +116,7 @@ private struct AskingRow: View {
           Text(asking.name).font(.subheadline.bold())
           Text(words("Allow it only if the page you opened shows this number."))
             .font(.caption).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         }
       }
       AgentOrigin(domain: asking.domain, host: asking.host)
@@ -143,6 +144,7 @@ private struct AskingRow: View {
       .buttonStyle(.glass)
       .disabled(desk.busy.contains(.asking(asking.id)))
     }
+    .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
   }
 }
 

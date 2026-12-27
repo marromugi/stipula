@@ -62,7 +62,8 @@ struct TaskView: View {
   @ViewBuilder private func sections(of reading: TaskReading) -> some View {
     Text(reading.task.title).font(.mincho(22, relativeTo: .title2)).lineSpacing(5)
       .bareRow()
-    ForEach(desk.questions.filter { $0.task == task.id }, id: \.id) { question in
+    let questions = desk.questions.filter { $0.task == task.id }
+    ForEach(questions, id: \.id) { question in
       // A link in a row would get the row's own arrow beside the button.
       ZStack {
         NavigationLink {
@@ -72,7 +73,10 @@ struct TaskView: View {
         }
         .opacity(0)
         HStack {
-          Text(words("Waits for your answer"))
+          VStack(alignment: .leading, spacing: 2) {
+            Text(words("Waits for your answer"))
+            if questions.count > 1 { Text(question.words).font(.caption.bold()).lineLimit(1) }
+          }
           Spacer()
           Image(systemName: "chevron.right").font(.footnote.bold())
         }
@@ -83,6 +87,7 @@ struct TaskView: View {
       }
       .accessibilityElement(children: .combine)
       .accessibilityLabel(words("Waits for your answer"))
+      .accessibilityValue(questions.count > 1 ? question.words : "")
       .bareRow()
     }
     if reading.task.state == .proposed {

@@ -26,9 +26,9 @@ struct AgentsView: View {
         .frame(maxWidth: .infinity, minHeight: 260)
         .bareRow()
       }
-      Button(words("Sign out"), role: .destructive, action: signOut)
+      Button(words("Sign out"), action: signOut)
         .font(.footnote.bold())
-        .buttonStyle(.borderless).tint(.secondary)
+        .buttonStyle(.plain).foregroundStyle(.secondary)
         .bareRow()
     }
     .onBackdrop(isLit: desk.waiting > 0)

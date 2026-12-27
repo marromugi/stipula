@@ -101,8 +101,9 @@ private struct PlacesBar: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(place.title)
-        .accessibilityValue(place == .waiting && waiting > 0 ? "\(waiting)" : "")
+        .accessibilityLabel(
+          place == .waiting && waiting > 0 ? "\(place.title), \(waiting)" : place.title
+        )
         .accessibilityAddTraits(place == current.wrappedValue ? .isSelected : [])
         .accessibilityShowsLargeContentViewer { Label(place.title, systemImage: place.image) }
       }

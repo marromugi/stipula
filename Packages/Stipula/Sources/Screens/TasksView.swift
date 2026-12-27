@@ -105,6 +105,7 @@ struct TaskRow: View {
         }
         ForEach(open.waits, id: \.id) { WaitLabel(wait: $0) }
       }
+      .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
     }
     .plainRow()
   }

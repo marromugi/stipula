@@ -89,8 +89,6 @@ private struct AddingButtons: ViewModifier {
   func body(content: Content) -> some View {
     content
       .font(.subheadline)
-      .scrollContentBackground(.hidden)
-      .background(.background)
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
