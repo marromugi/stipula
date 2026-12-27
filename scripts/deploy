@@ -20,7 +20,8 @@ if pnpm exec cf workers get stipula > "$work/get.log" 2>&1; then
   jq -n 'env.DEVELOPER_APPLE_ID // "" | if . == "" then {} else {DEVELOPER_APPLE_ID: .} end' > "$work/secrets.json"
 elif grep -qE '"code": ?10007[,}]' "$work/get.log"; then
   echo "the first deploy"
-  SESSION_SECRET=$(openssl rand -hex 32) jq -n \
+  secret=$(openssl rand -hex 32)
+  SESSION_SECRET=$secret jq -n \
     '{SESSION_SECRET: env.SESSION_SECRET, DEVELOPER_APPLE_ID: (env.DEVELOPER_APPLE_ID // "" | if . == "" then "not set yet" else . end)}' \
     > "$work/secrets.json"
 else

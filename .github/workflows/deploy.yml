@@ -4,7 +4,7 @@ name: Deploy
 on:
   push:
     branches: [main]
-    paths: [Server/**, .github/workflows/deploy.yml]
+    paths: [Server/**, scripts/deploy, .github/workflows/deploy.yml]
   workflow_dispatch:
 
 permissions:
