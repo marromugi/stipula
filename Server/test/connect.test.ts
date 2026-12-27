@@ -264,6 +264,7 @@ it("shows what an agent calls itself as words, short and with nothing hidden in 
   expect(page).toContain("&#60;img");
   expect((await shown("Cl\u202eau\u200bde\n\n\u0000 1")).name).toBe("Claude 1");
   expect((await shown("\ud83d")).name).toBe("agent.example.com");
+  expect((await shown("\u3164 \u2800\u115f")).name).toBe("agent.example.com");
   expect((await shown("😀".repeat(100))).name).toBe("😀".repeat(60));
 });
 
@@ -277,7 +278,7 @@ it("keeps no more of an agent than it needs", async () => {
 });
 
 it("ends an access at once, whatever its tokens are kept as", async () => {
-  const { access_token: token } = await letIn("Kept");
+  const { client, access_token: token, refresh_token } = await letIn("Kept");
   expect((await mcp(token)).status).toBe(200);
   const kept = (await store().listConnections()).find(({ name }) => name === "Kept");
   // Only the store is told, as when a refresh under way brings the tokens back.
@@ -285,6 +286,17 @@ it("ends an access at once, whatever its tokens are kept as", async () => {
   const refused = await mcp(token);
   expect(refused.status).toBe(401);
   expect(refused.headers.get("www-authenticate")).toContain("resource_metadata=");
+  const again = await send("/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      client_id: client,
+      refresh_token,
+    }).toString(),
+  });
+  expect(again.status).toBe(400);
+  expect(await again.json()).toMatchObject({ error: "invalid_grant" });
 });
 
 it("ends an access nobody used for 90 days", async () => {
@@ -306,13 +318,14 @@ it("ends an access nobody used for 90 days", async () => {
 it("shows the checked domain of an agent that says who it is by an address, as it was when allowed", async () => {
   const address = "https://agent.example.com/about.json";
   let name = "Harmless";
+  let back = BACK;
   vi.spyOn(globalThis, "fetch").mockImplementation(() =>
     Promise.resolve(
       Response.json(
         {
           client_id: address,
           client_name: name,
-          redirect_uris: [BACK, "http://localhost/back"],
+          redirect_uris: [back, "http://localhost/back"],
           token_endpoint_auth_method: "none",
         },
         { headers: { "cache-control": "no-store" } },
@@ -335,6 +348,12 @@ it("shows the checked domain of an agent that says who it is by an address, as i
   await asDeveloper("POST", `/v1/connections/${elsewhere.id}/allow`);
   await redeem(address, await goOn(elsewhere));
   expect((await mcp(tokens.access_token)).status).toBe(200);
+  const moved = await open(address);
+  await asDeveloper("POST", `/v1/connections/${moved.id}/allow`);
+  const { allowed } = await listed();
+  back = "https://agent.example.com/elsewhere";
+  await expect(goOn(moved)).rejects.toThrow("redirect");
+  expect((await listed()).allowed).toEqual(allowed);
   const local = await open(address, "en", "http://localhost:3118/back");
   expect(local.page).toContain("This gives access to an app on this computer.");
 });

@@ -2,6 +2,7 @@ import {
   AuthorizationError,
   CimdFetchError,
   getOAuthApi,
+  OAuthError,
   type OAuthHelpers,
   OAuthProvider,
   type OAuthProviderOptions,
@@ -58,6 +59,11 @@ export function connectionsFor(
         ? { code: "invalid_client_metadata", description: "Too much to keep", status: 400 }
         : undefined,
     clientIdMetadataDocumentEnabled: true,
+    async tokenExchangeCallback({ props }) {
+      // An agent that was ended asks to be let in again, rather than refresh for nothing.
+      if (!(await store.useConnection(Held.parse(props).connection)))
+        throw new OAuthError("invalid_grant", { description: "This access was ended" });
+    },
     // Each refresh writes, and ending an access doesn't wait for the token to run out.
     accessTokenTTL: DAY_SECONDS,
     refreshTokenTTL: IDLE_SECONDS,
@@ -139,16 +145,21 @@ async function authorize(
       const connected = await store.letIn(id);
       if (!connected.ok) return say(words.outOfDate, 400);
       const held: z.infer<typeof Held> = { connection: connected.connection };
-      const { redirectTo } = await oauth.completeAuthorization({
-        request: asked,
-        userId: DEVELOPER,
-        metadata: held,
-        scope: asked.scope,
-        props: held,
-        // Another place where the same agent runs keeps its access, until the developer ends it.
-        revokeExistingGrants: false,
-      });
-      return goTo(redirectTo, headers);
+      try {
+        const { redirectTo } = await oauth.completeAuthorization({
+          request: asked,
+          userId: DEVELOPER,
+          metadata: held,
+          scope: asked.scope,
+          props: held,
+          // Another place where the same agent runs keeps its access, until the developer ends it.
+          revokeExistingGrants: false,
+        });
+        return goTo(redirectTo, headers);
+      } catch (error) {
+        await store.endConnection(connected.connection);
+        throw error;
+      }
     }
     return say(words.noPage, 404);
   } catch (error) {
@@ -164,13 +175,17 @@ async function authorize(
 async function handleIn(request: Request): Promise<string | undefined> {
   const type = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
   if (type !== "application/x-www-form-urlencoded") return undefined;
-  // The library reads the body as well, for the browser it came from.
-  const body = await request.clone().text();
-  return new URLSearchParams(body).get("handle") ?? undefined;
+  return new URLSearchParams(await request.text()).get("handle") ?? undefined;
 }
 /** An agent names itself, so nothing in it may hide, turn the text around, or fill the page. */
 const nameToShow = (name: string) =>
-  Array.from(name.replace(/\s/g, " ").replace(/\p{C}/gu, "").replace(/ +/g, " ").trim())
+  Array.from(
+    name
+      .replace(/\s/g, " ")
+      .replace(/[\p{C}\p{Default_Ignorable_Code_Point}\u2800]/gu, "")
+      .replace(/ +/g, " ")
+      .trim(),
+  )
     .slice(0, LONGEST_NAME)
     .join("");
 function goTo(address: string, headers: Headers): Response {
@@ -236,7 +251,6 @@ function waitingPage(about: {
 :root{color-scheme:light dark;font:17px/1.5 system-ui}
 body{max-width:26rem;margin:15vh auto;padding:0 1.5rem;overflow-wrap:anywhere}
 output{display:block;font-size:3.5rem;font-weight:600;letter-spacing:.15em;margin:1rem 0}
-button{font:inherit;padding:.5rem 1rem}
 </style>
 <h1>${words.title(escape(about.name))}</h1>
 <p>${words.how}</p>
