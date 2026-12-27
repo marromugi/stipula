@@ -15,6 +15,7 @@ final nonisolated class MadeUpServer: ClientTransport {
   }
   private let answers: Mutex<[String: (Int, String)]>
   private let heard = Mutex<[Asked]>([])
+  private let failures = Mutex<[String: URLError.Code]>([:])
   private let holding = Mutex<Set<String>>([])
   private let held = Mutex<[String: CheckedContinuation<Void, Never>]>([:])
   var asked: [Asked] { heard.withLock { $0 } }
@@ -32,7 +33,10 @@ final nonisolated class MadeUpServer: ClientTransport {
   func answer(_ line: String, _ status: Int, _ body: String = "") {
     answers.withLock { $0[line] = (status, body) }
   }
-  func fail(_ line: String) { answers.withLock { $0[line] = nil } }
+  func fail(_ line: String, _ code: URLError.Code = .notConnectedToInternet) {
+    answers.withLock { $0[line] = nil }
+    failures.withLock { $0[line] = code }
+  }
   /// The next answer to this waits until it is let go, and is what it was when it was asked for.
   func hold(_ line: String) { holding.withLock { _ = $0.insert(line) } }
   func isHolding(_ line: String) -> Bool { held.withLock { $0[line] != nil } }
@@ -52,7 +56,7 @@ final nonisolated class MadeUpServer: ClientTransport {
       await withCheckedContinuation { waiting in held.withLock { $0[line] = waiting } }
     }
     guard let (status, text) = answer else {
-      throw URLError(.notConnectedToInternet)
+      throw URLError(failures.withLock { $0[line] } ?? .notConnectedToInternet)
     }
     var fields = HTTPFields()
     if !text.isEmpty { fields[.contentType] = "application/json" }

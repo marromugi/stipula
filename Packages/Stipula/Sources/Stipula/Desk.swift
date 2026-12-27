@@ -14,9 +14,12 @@ package final class Desk {
   package private(set) var unread: Trouble?
   /// Why something the person did didn't happen, until they have seen it.
   package private(set) var trouble: Trouble?
+  /// The same for what is being added, told on the sheet it is typed in.
+  package private(set) var unadded: Trouble?
   /// What is under way, so that it isn't asked twice.
   package private(set) var busy: Set<Matter> = []
-  private var newestRead = 0
+  private var lastRead = 0
+  private var shownRead = 0
   private let server: Server
   private let signedOut: () -> Void
 
@@ -37,8 +40,8 @@ package final class Desk {
   package func title(of task: String) -> String? { tasks.first { $0.task.id == task }?.task.title }
 
   package func refresh() async {
-    newestRead += 1
-    let thisRead = newestRead
+    lastRead += 1
+    let thisRead = lastRead
     async let connections = server.connections()
     async let questions = server.questions()
     async let projects = server.projects()
@@ -46,7 +49,8 @@ package final class Desk {
     do {
       let read = try await (connections, questions, projects, tasks)
       // An older read must not bring back what a newer one saw gone.
-      guard !Task.isCancelled, thisRead == newestRead else { return }
+      guard !Task.isCancelled, thisRead > shownRead else { return }
+      shownRead = thisRead
       (asking, allowed) = read.0
       self.questions = read.1.filter { $0.decision == nil }
       self.projects = read.2
@@ -55,7 +59,7 @@ package final class Desk {
       unread = nil
     } catch {
       // A screen that went away cancels what it asked for, which is no trouble.
-      guard !Task.isCancelled, thisRead == newestRead else { return }
+      guard !Task.isCancelled, thisRead > shownRead else { return }
       let trouble = error as? Trouble ?? .broken
       if trouble == .signedOut { signedOut() } else { unread = trouble }
     }
@@ -98,20 +102,30 @@ package final class Desk {
       throw error
     }
   }
-  package func dismissTrouble() { trouble = nil }
+  package func dismissTrouble() {
+    trouble = nil
+    unadded = nil
+  }
 
   @discardableResult
   private func act(_ matter: Matter, _ ask: () async throws(Trouble) -> Void) async -> Bool {
     guard busy.insert(matter).inserted else { return false }
     defer { busy.remove(matter) }
+    dismissTrouble()
     do throws(Trouble) {
       try await ask()
       await refresh()
       return true
     } catch {
-      // The person is told that the screen shows how things stand now.
-      if error == .changed { await refresh() }
-      if error == .signedOut { signedOut() } else { trouble = error }
+      if error == .signedOut {
+        signedOut()
+      } else if matter == .adding {
+        unadded = error
+      } else {
+        trouble = error
+      }
+      // The person is told at once, and then has to see how things stand.
+      if error == .changed || error == .unanswered { Task { await refresh() } }
       return false
     }
   }

@@ -120,7 +120,7 @@ struct DeskTests {
     await desk.drop("app-1")
     #expect(desk.trouble == trouble && desk.busy.isEmpty)
   }
-  @Test func `shows how things stand after a change was too late`() async {
+  @Test func `shows how things stand after a change was too late`() async throws {
     let made = MadeUpServer([
       "GET /v1/questions": (200, #"{"questions":[\#(open)]}"#),
       "POST /v1/tasks/app-1/drop": (409, #"{"code":"over"}"#),
@@ -128,7 +128,7 @@ struct DeskTests {
     let desk = await read(made)
     made.answer("GET /v1/questions", 200, #"{"questions":[]}"#)
     await desk.drop("app-1")
-    #expect(desk.questions.isEmpty)
+    try await until { desk.questions.isEmpty }
   }
   @Test func `sends once for two presses`() async throws {
     let line = "POST /v1/tasks/app-1/drop"
@@ -189,8 +189,52 @@ struct DeskTests {
     made.letGo(line)
     await older.value
     #expect(task.reading?.task.state == .ready)
+    #expect(made.changes == ["POST /v1/tasks/app-1/accept"])
+    await task.drop()
+    #expect(made.changes.last == "POST /v1/tasks/app-1/drop")
     made.fail(line)
     await task.refresh()
     #expect(task.reading?.task.state == .ready && task.isUnread)
+  }
+  @Test func `says when a change may have arrived, and shows whether it did`() async throws {
+    let made = MadeUpServer()
+    let desk = await read(made)
+    made.fail("POST /v1/tasks", .timedOut)
+    made.answer("GET /v1/tasks", 200, #"{"tasks":[\#(task)]}"#)
+    #expect(await desk.addTask(to: "app", title: "A task", words: "Do it") == false)
+    #expect(desk.unadded == .unanswered && desk.trouble == nil)
+    try await until { desk.tasks.count == 1 }
+    desk.dismissTrouble()
+    #expect(desk.unadded == nil)
+    made.fail("GET /v1/tasks", .timedOut)
+    await desk.refresh()
+    #expect(desk.unread == .offline)
+  }
+  @Test func `signs out when a change or an open task is refused`() async {
+    let made = MadeUpServer([
+      "POST /v1/tasks/app-1/drop": (401, #"{"code":"signedOut"}"#),
+      "GET /v1/tasks/app-1": (401, #"{"code":"signedOut"}"#),
+    ])
+    var times = 0
+    let desk = Desk(server: made.server, signedOut: { times += 1 })
+    await desk.drop("app-1")
+    #expect(times == 1 && desk.trouble == nil)
+    await OpenedTask("app-1", desk: desk).refresh()
+    #expect(times == 2)
+  }
+  @Test func `keeps an older read when a newer one was given up`() async throws {
+    let line = "GET /v1/tasks"
+    let made = MadeUpServer([line: (200, #"{"tasks":[\#(task)]}"#)])
+    let desk = Desk(server: made.server, signedOut: {})
+    made.hold(line)
+    let older = Task { await desk.refresh() }
+    try await until { made.isHolding(line) }
+    let newer = Task { await desk.refresh() }
+    newer.cancel()
+    await newer.value
+    #expect(!desk.isRead)
+    made.letGo(line)
+    await older.value
+    #expect(desk.tasks.count == 1)
   }
 }

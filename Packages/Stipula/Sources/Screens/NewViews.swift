@@ -84,7 +84,6 @@ private struct AddingButtons: ViewModifier {
   let isReady: Bool
   let desk: Desk
   let add: () async -> Bool
-  @State private var trouble: Trouble?
   @Environment(\.dismiss) private var dismiss
 
   func body(content: Content) -> some View {
@@ -93,7 +92,7 @@ private struct AddingButtons: ViewModifier {
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .safeAreaInset(edge: .bottom) {
-        if let trouble {
+        if let trouble = desk.unadded {
           VStack {
             Text(trouble.title).bold()
             Text(trouble.advice)
@@ -101,6 +100,7 @@ private struct AddingButtons: ViewModifier {
           .font(.footnote).multilineTextAlignment(.center).padding()
         }
       }
+      .onAppear { desk.dismissTrouble() }
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           Button(words("Cancel"), role: .cancel) { dismiss() }
@@ -108,10 +108,7 @@ private struct AddingButtons: ViewModifier {
         ToolbarItem(placement: .confirmationAction) {
           Button(words("Add")) {
             Task {
-              if await add() { return dismiss() }
-              // The alert of the screen below can't show over this sheet.
-              trouble = desk.trouble
-              desk.dismissTrouble()
+              if await add() { dismiss() }
             }
           }
           .disabled(!isReady || desk.busy.contains(.adding))

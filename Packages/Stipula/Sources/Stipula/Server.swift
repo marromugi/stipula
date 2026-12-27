@@ -70,7 +70,7 @@ package struct Server {
   }
   /// `standing` is the decision that already answers it on the screen, if any.
   func answer(_ question: Question, _ words: String) async throws(Trouble) {
-    try await asked {
+    try await changing {
       _ = try await client.answerQuestion(
         path: .init(question: question.id),
         body: .json(.init(what: words, standing: question.decision))
@@ -84,17 +84,17 @@ package struct Server {
     }
   }
   func allow(_ asking: Asking) async throws(Trouble) {
-    try await asked {
+    try await changing {
       _ = try await client.allowConnection(path: .init(connection: asking.id)).noContent
     }
   }
   func refuse(_ asking: Asking) async throws(Trouble) {
-    try await asked {
+    try await changing {
       _ = try await client.refuseConnection(path: .init(connection: asking.id)).noContent
     }
   }
   func end(_ connection: Connection) async throws(Trouble) {
-    try await asked {
+    try await changing {
       _ = try await client.endConnection(path: .init(connection: connection.id)).noContent
     }
   }
@@ -102,13 +102,13 @@ package struct Server {
     try await asked { try await client.listProjects().ok.body.json.projects }
   }
   func add(_ project: Project) async throws(Trouble) {
-    try await asked { _ = try await client.addProject(body: .json(project)).noContent }
+    try await changing { _ = try await client.addProject(body: .json(project)).noContent }
   }
   func tasks() async throws(Trouble) -> [OpenTask] {
     try await asked { try await client.listTasks().ok.body.json.tasks }
   }
   func addTask(to project: String, title: String, words: String) async throws(Trouble) {
-    try await asked {
+    try await changing {
       _ = try await client.addTask(body: .json(.init(project: project, title: title, words: words)))
         .created
     }
@@ -117,21 +117,27 @@ package struct Server {
     try await asked { try await client.readTask(path: .init(task: task)).ok.body.json }
   }
   func accept(_ task: String) async throws(Trouble) {
-    try await asked { _ = try await client.acceptTask(path: .init(task: task)).noContent }
+    try await changing { _ = try await client.acceptTask(path: .init(task: task)).noContent }
   }
   func drop(_ task: String) async throws(Trouble) {
-    try await asked { _ = try await client.dropTask(path: .init(task: task)).noContent }
+    try await changing { _ = try await client.dropTask(path: .init(task: task)).noContent }
   }
 
-  private func asked<Answer>(_ ask: () async throws -> Answer) async throws(Trouble) -> Answer {
+  /// Asks for a change, which may have been made though no answer came back.
+  private func changing(_ ask: () async throws -> Void) async throws(Trouble) {
+    try await asked(whenLost: .unanswered, ask)
+  }
+  private func asked<Answer>(
+    whenLost lost: Trouble = .offline, _ ask: () async throws -> Answer
+  ) async throws(Trouble) -> Answer {
     do {
       return try await ask()
     } catch {
       let failed = error as? ClientError
       let cause = failed?.underlyingError ?? error
       if let trouble = cause as? Trouble { throw trouble }
-      if let lost = cause as? URLError { throw lost.neverArrived ? .offline : .unanswered }
-      if cause is CancellationError { throw .unanswered }
+      if let error = cause as? URLError { throw error.neverArrived ? .offline : lost }
+      if cause is CancellationError { throw lost }
       // The whole ClientError would hold what was sent, the token of a sign-in included.
       log("The answer to \(failed?.operationID ?? "a request") could not be read", cause)
       throw .broken
@@ -142,7 +148,9 @@ package struct Server {
 extension URLError {
   fileprivate nonisolated var neverArrived: Bool {
     switch code {
-    case .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed: true
+    case .notConnectedToInternet, .dataNotAllowed, .cannotFindHost, .cannotConnectToHost,
+      .dnsLookupFailed, .secureConnectionFailed:
+      true
     default: false
     }
   }

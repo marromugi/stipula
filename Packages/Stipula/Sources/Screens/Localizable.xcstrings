@@ -397,17 +397,6 @@
         }
       }
     },
-    "If you sent something, see whether it arrived before you send it again.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "何かを送っていたら、届いたかを見てから、もう一度送ってください。"
-          }
-        }
-      }
-    },
     "In your own words": {
       "extractionState": "manual",
       "localizations": {
@@ -470,6 +459,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "長すぎるかもしれません。短くして、もう一度試してください。"
+          }
+        }
+      }
+    },
+    "It may have arrived. See whether it did before you send it again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "届いているかもしれません。もう一度送る前に、確かめてください。"
           }
         }
       }

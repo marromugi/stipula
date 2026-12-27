@@ -33,7 +33,7 @@ used, bare = set(), []
 for file in screens.glob("*.swift"):
     text = file.read_text()
     used |= {after(text, found.end()) for found in re.finditer(r'\bwords\(\s*"', text)}
-    shown = r'\b(?:Text|Label|Button|TextField|Section|Tab|Menu|Link|LabeledContent)\(\s*"|\.navigationTitle\(\s*"'
+    shown = r'\b(?:Text|Label|Button|TextField|Section|Tab|Menu|Link|LabeledContent|Picker|ContentUnavailableView)\(\s*"|\.(?:navigationTitle|alert|confirmationDialog|accessibilityLabel)\(\s*"'
     bare += [f"not through words(): {file.name}: {text[found.start():found.end() + 30]!r}" for found in re.finditer(shown, text)]
 translated = {
     key

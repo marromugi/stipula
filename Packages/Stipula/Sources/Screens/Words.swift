@@ -23,7 +23,7 @@ extension Trouble {
     switch self {
     case .offline: words("Check the connection and try again.")
     case .unanswered:
-      words("If you sent something, see whether it arrived before you send it again.")
+      words("It may have arrived. See whether it did before you send it again.")
     case .signedOut: words("You were signed out.")
     case .notYours: words("Copy your Apple user ID and set it as DEVELOPER_APPLE_ID to be let in.")
     case .changed: words("The screen now shows how things stand. Look again before you go on.")
