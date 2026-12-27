@@ -1,0 +1,34 @@
+import Foundation
+import Stipula
+
+/// The words of the app, in the person's language. scripts/check-words sees that each has a translation.
+func words(_ key: String.LocalizationValue) -> String { String(localized: key, bundle: .module) }
+
+extension Trouble {
+  var title: String {
+    switch self {
+    case .offline: words("Couldn’t reach the server")
+    case .signedOut: words("Sign in again")
+    case .notYours: words("This server is for someone else")
+    case .changed: words("It has changed since")
+    case .taken: words("This ID is in use")
+    case .broken: words("Something went wrong")
+    }
+  }
+  var advice: String {
+    switch self {
+    case .offline: words("Check the connection and try again.")
+    case .signedOut: words("You were signed out.")
+    case .notYours: words("Copy your Apple user ID and set it as DEVELOPER_APPLE_ID to be let in.")
+    case .changed: words("The screen now shows how things stand. Look again before you go on.")
+    case .taken: words("Choose another ID for the project.")
+    case .broken: words("Try again in a while.")
+    }
+  }
+}
+
+extension Date {
+  init(milliseconds: Int64) { self.init(timeIntervalSince1970: Double(milliseconds) / 1000) }
+  /// "5 minutes ago", in the person's language.
+  var ago: String { formatted(.relative(presentation: .named)) }
+}

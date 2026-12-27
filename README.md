@@ -15,8 +15,16 @@
 ```sh
 scripts/check-public
 scripts/test-deploy
+scripts/check-words
 (cd Server && pnpm install && pnpm check && pnpm test)
+swift test --package-path Packages/Stipula
 ```
+
+## アプリ
+
+`App/` と `Packages/Stipula/`。画面は `Screens`、中の動きは `Stipula`、サーバーとの通信は `scripts/generate-client` が `Server/openapi.json` から書く `ServerAPI`。`Screens` のほかは、Mac がなくても `swift test` で試せる。
+
+Mac で `scripts/testflight` を動かすと、いまのコミットを TestFlight に送る。要る設定は、スクリプトの先頭に書いてある。
 
 ## 置き方
 

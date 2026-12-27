@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Fails when a word of the app has no Japanese, or a translation is used by nothing."""
+import json
+import pathlib
+import re
+import sys
+
+screens = pathlib.Path(__file__).parent.parent / "Packages/Stipula/Sources/Screens"
+catalog = json.loads((screens / "Localizable.xcstrings").read_text())["strings"]
+
+
+def after(text: str, start: int) -> str:
+    """The string literal that starts at `start`, as the key it makes: what is put in is %@."""
+    key, at, depth = "", start, 0
+    while text[at] != '"' or depth:
+        if text.startswith("\\(", at):
+            key, depth, at = key + "%@", 1, at + 2
+            while depth:
+                depth += {"(": 1, ")": -1}.get(text[at], 0)
+                at += 1
+        else:
+            key, at = key + text[at], at + 1
+    return key
+
+
+used = set()
+for file in screens.glob("*.swift"):
+    text = file.read_text()
+    used |= {after(text, found.end()) for found in re.finditer(r'\bwords\(\s*"', text)}
+translated = {
+    key
+    for key, entry in catalog.items()
+    if entry.get("localizations", {}).get("ja", {}).get("stringUnit", {}).get("value")
+}
+wrong = [f"no Japanese: {key}" for key in sorted(used - translated)]
+wrong += [f"used by nothing: {key}" for key in sorted(set(catalog) - used)]
+wrong += [
+    f"puts in a different number of things: {key}"
+    for key in sorted(used & translated)
+    if len(re.findall(r"%(?:\d\$)?@", catalog[key]["localizations"]["ja"]["stringUnit"]["value"])) != key.count("%@")
+]
+print("\n".join(wrong) or "every word has its Japanese")
+sys.exit(bool(wrong))
