@@ -85,11 +85,9 @@ extension AttributedString {
       var intent: InlinePresentationIntent = []
       if piece.style.contains(.bold) { intent.insert(.stronglyEmphasized) }
       if piece.style.contains(.italic) {
-        intent.insert(.emphasized)
-        // Japanese letters have no italic, so it would not be seen.
-        if piece.text.contains(where: { $0.isLetter && !$0.isASCII }) {
-          intent.insert(.stronglyEmphasized)
-        }
+        // Japanese letters have no italic, and asked for both they are not bold either.
+        let isJapanese = piece.text.contains { $0.isLetter && !$0.isASCII }
+        intent.insert(isJapanese ? .stronglyEmphasized : .emphasized)
       }
       if piece.style.contains(.struck) { intent.insert(.strikethrough) }
       if piece.style.contains(.code) { intent.insert(.code) }
