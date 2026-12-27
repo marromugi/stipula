@@ -16,7 +16,8 @@ struct TaskView: View {
       if let reading = task.reading {
         if task.isUnread {
           Label(words("Couldn’t read this task"), systemImage: "exclamationmark.triangle")
-            .font(.subheadline).foregroundStyle(.secondary)
+            .font(.footnote).foregroundStyle(.secondary)
+            .bareRow()
         }
         sections(of: reading)
       }
@@ -24,20 +25,33 @@ struct TaskView: View {
     .overlay {
       if task.reading == nil {
         if task.isUnread {
-          ContentUnavailableView {
-            Label(words("Couldn’t read this task"), systemImage: "exclamationmark.triangle")
-          } actions: {
-            Button(words("Try again")) { Task { await task.refresh() } }
-          }
+          Notice(title: words("Couldn’t read this task")) { await task.refresh() }
         } else {
           ProgressView()
         }
       }
     }
+    .onBackdrop(isLit: desk.waiting > 0)
+    .placesBar(waiting: desk.waiting)
     .navigationTitle(task.id)
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif
+    .toolbar {
+      if let state = task.reading?.task.state, state == .proposed || state == .ready {
+        Menu(words("More"), systemImage: "ellipsis") {
+          Button(words("Drop"), systemImage: "xmark", role: .destructive) { isDropping = true }
+        }
+        .disabled(desk.busy.contains(.task(task.id)))
+        .confirmationDialog(
+          words("Drop this task?"), isPresented: $isDropping, titleVisibility: .visible
+        ) {
+          Button(words("Drop"), role: .destructive) { Task { await task.drop() } }
+        } message: {
+          Text(words("It ends undone, and whoever is on it is taken off."))
+        }
+      }
+    }
     .whileLookedAt {
       await task.refresh()
       return !task.isUnread
@@ -46,54 +60,93 @@ struct TaskView: View {
   }
 
   @ViewBuilder private func sections(of reading: TaskReading) -> some View {
-    Section {
-      Text(reading.task.title).font(.headline)
-      Text(reading.task.words).textSelection(.enabled)
-      if let holder = reading.holder {
-        LabeledContent(words("On it"), value: holder.place)
-        if let branch = holder.branch { LabeledContent(words("Branch"), value: branch) }
-        LabeledContent(words("Last seen"), value: Date(milliseconds: holder.lastSeen).ago)
-        if let link = holder.url.flatMap(URL.init(string:)), link.scheme == "https" {
-          Link(words("Open its session"), destination: link)
+    Text(reading.task.title).font(.mincho(22, relativeTo: .title2)).lineSpacing(5)
+      .bareRow()
+    ForEach(desk.questions.filter { $0.task == task.id }, id: \.id) { question in
+      // A link in a row would get the row's own arrow beside the button.
+      ZStack {
+        NavigationLink {
+          QuestionView(question: question, desk: desk)
+        } label: {
+          EmptyView()
         }
-      }
-      ForEach(reading.waits, id: \.id) { WaitLabel(wait: $0) }
-    }
-    if reading.task.state == .proposed || reading.task.state == .ready {
-      Section {
-        if reading.task.state == .proposed {
-          Button(words("Accept")) { Task { await task.accept() } }
+        .opacity(0)
+        HStack {
+          Text(words("Waits for your answer"))
+          Spacer()
+          Image(systemName: "chevron.right").font(.footnote.bold())
         }
-        Button(words("Drop"), role: .destructive) { isDropping = true }
-          .confirmationDialog(
-            words("Drop this task?"), isPresented: $isDropping, titleVisibility: .visible
-          ) {
-            Button(words("Drop"), role: .destructive) { Task { await task.drop() } }
-          } message: {
-            Text(words("It ends undone, and whoever is on it is taken off."))
-          }
+        .font(.subheadline.weight(.heavy)).foregroundStyle(.black)
+        .padding(.horizontal, 18).padding(.vertical, 12)
+        .background(.signal, in: .rect(cornerRadius: 23))
+        .accessibilityHidden(true)
       }
-      .disabled(desk.busy.contains(.task(task.id)))
+      .accessibilityElement(children: .combine)
+      .accessibilityLabel(words("Waits for your answer"))
+      .bareRow()
     }
+    if reading.task.state == .proposed {
+      Button(words("Accept")) { Task { await task.accept() } }
+        .buttonStyle(SignalButtonStyle())
+        .disabled(desk.busy.contains(.task(task.id)))
+        .bareRow()
+    }
+    if let holder = reading.holder {
+      ViewThatFits(in: .horizontal) {
+        HStack(alignment: .top, spacing: 28) { facts(of: holder) }
+        VStack(alignment: .leading, spacing: 8) { facts(of: holder) }
+      }
+      .plainRow()
+      if let link = holder.url.flatMap(URL.init(string:)), link.scheme == "https" {
+        Link(words("Open its session"), destination: link).font(.footnote.bold()).plainRow()
+      }
+    }
+    Text(reading.task.words).font(.subheadline).lineSpacing(4).textSelection(.enabled)
+      .bareRow()
+    ForEach(reading.waits, id: \.id) { WaitLabel(wait: $0).bareRow() }
     if !reading.decisions.isEmpty {
-      Section(words("Decisions")) {
-        ForEach(reading.decisions, id: \.id) { decision in
-          VStack(alignment: .leading, spacing: 4) {
-            Text(decision.what)
-            Text(decision.why).font(.caption).foregroundStyle(.secondary)
-          }
+      Heading(title: words("Decisions"), count: reading.decisions.count)
+      ForEach(reading.decisions, id: \.id) { decision in
+        VStack(alignment: .leading, spacing: 3) {
+          Text(decision.what).font(.subheadline.bold())
+          Text(decision.why).font(.caption).foregroundStyle(.secondary)
         }
+        .plainRow()
       }
     }
-    Section(words("History")) {
-      ForEach(reading.history.reversed(), id: \.seq) { event in
-        VStack(alignment: .leading, spacing: 4) {
-          Text(event.title).font(.subheadline)
-          if let detail = event.detail { Text(detail).font(.callout).foregroundStyle(.secondary) }
-          Text(Date(milliseconds: event.at).ago).font(.caption).foregroundStyle(.tertiary)
+    Heading(title: words("History"), count: reading.history.count)
+    ForEach(reading.history.reversed(), id: \.seq) { event in
+      HStack(alignment: .firstTextBaseline, spacing: 14) {
+        Text(Date(milliseconds: event.at).stamp)
+          .font(.condensed(.footnote)).foregroundStyle(.secondary)
+          .frame(minWidth: 44, alignment: .leading)
+        VStack(alignment: .leading, spacing: 3) {
+          Text(event.title).font(.subheadline.bold())
+          if let detail = event.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
         }
       }
+      .accessibilityElement(children: .combine)
+      .plainRow()
     }
+  }
+
+  @ViewBuilder private func facts(of holder: Holder) -> some View {
+    Fact(name: words("On it"), value: holder.place)
+    if let branch = holder.branch { Fact(name: words("Branch"), value: branch) }
+    Fact(name: words("Last seen"), value: Date(milliseconds: holder.lastSeen).ago)
+  }
+}
+
+private struct Fact: View {
+  let name: String
+  let value: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 1) {
+      Text(name).font(.caption).foregroundStyle(.secondary)
+      Text(value).font(.condensed(.callout))
+    }
+    .accessibilityElement(children: .combine)
   }
 }
 

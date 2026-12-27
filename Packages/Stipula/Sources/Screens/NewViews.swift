@@ -26,8 +26,8 @@ struct NewTaskView: View {
         ForEach(desk.projects, id: \.id) { Text($0.name).tag(Optional($0.id)) }
       }
       TextField(words("Title"), text: $title)
-      TextField(words("What you want, and what done looks like"), text: $text, axis: .vertical)
-        .lineLimit(5...15)
+      Paragraphs(
+        prompt: words("What you want, and what done looks like"), text: $text, lines: 5)
     }
     .navigationTitle(words("New task"))
     .addingButtons(isReady: chosen != nil && !title.isBlank && !text.isBlank, desk: desk) {
@@ -88,6 +88,9 @@ private struct AddingButtons: ViewModifier {
 
   func body(content: Content) -> some View {
     content
+      .font(.subheadline)
+      .scrollContentBackground(.hidden)
+      .background(.background)
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif

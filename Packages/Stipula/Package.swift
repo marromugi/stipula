@@ -39,5 +39,5 @@ let package = Package(
   package.targets.append(
     .target(
       name: "Screens", dependencies: ["Stipula"],
-      resources: [.process("Localizable.xcstrings")], swiftSettings: mainActor))
+      resources: [.process("Localizable.xcstrings"), .process("Mist.metal")], swiftSettings: mainActor))
 #endif

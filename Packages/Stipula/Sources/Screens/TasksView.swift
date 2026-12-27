@@ -16,9 +16,8 @@ struct TasksView: View {
       ForEach(Standing.allCases, id: \.self) { standing in
         let tasks = desk.tasks.filter { Standing(of: $0) == standing }
         if !tasks.isEmpty {
-          Section(standing.title) {
-            ForEach(tasks, id: \.task.id) { TaskRow(open: $0) }
-          }
+          Heading(title: standing.title, count: tasks.count)
+          ForEach(tasks, id: \.task.id) { TaskRow(open: $0) }
         }
       }
     }
@@ -26,20 +25,31 @@ struct TasksView: View {
       if desk.tasks.isEmpty {
         NothingView(
           desk: desk, title: words("No open tasks"),
-          advice: words("Add a project, then a task for an agent to start on."), image: "checklist")
+          advice: words("Add a project, then a task for an agent to start on."))
       }
     }
-    .navigationTitle(words("Tasks"))
+    .onBackdrop(isLit: desk.waiting > 0)
+    .safeAreaBar(edge: .top) {
+      ScreenTitle(title: Place.tasks.title, caption: "OPEN TASKS") {
+        Menu {
+          Button(words("New task"), systemImage: "checklist") { sheet = .task }
+            .disabled(desk.projects.isEmpty)
+          Button(words("New project"), systemImage: "folder") { sheet = .project }
+        } label: {
+          Image(systemName: "plus").font(.body.weight(.medium)).frame(width: 30, height: 30)
+        }
+        .buttonStyle(.glass).buttonBorderShape(.circle)
+        .accessibilityLabel(words("Add"))
+        .disabled(!desk.isRead)
+      }
+    }
+    .placesBar(waiting: desk.waiting)
+    .navigationTitle(Place.tasks.title)
+    #if os(iOS)
+      .toolbarVisibility(.hidden, for: .navigationBar)
+    #endif
     .navigationDestination(for: String.self) {
       TaskView(task: OpenedTask($0, desk: desk), desk: desk)
-    }
-    .toolbar {
-      Menu(words("Add"), systemImage: "plus") {
-        Button(words("New task"), systemImage: "checklist") { sheet = .task }
-          .disabled(desk.projects.isEmpty)
-        Button(words("New project"), systemImage: "folder") { sheet = .project }
-      }
-      .disabled(!desk.isRead)
     }
     .sheet(item: $sheet) { sheet in
       NavigationStack {
@@ -48,13 +58,14 @@ struct TasksView: View {
         case .project: NewProjectView(desk: desk)
         }
       }
+      .tint(.primary)
     }
     .refreshable { await desk.refresh() }
   }
 }
 
 /// Where an open task stands, in the order the person cares.
-private enum Standing: CaseIterable {
+enum Standing: CaseIterable {
   case proposed, started, startable, waiting
 
   init(of open: OpenTask) {
@@ -75,27 +86,26 @@ private enum Standing: CaseIterable {
   }
 }
 
-private struct TaskRow: View {
+struct TaskRow: View {
   let open: OpenTask
 
   var body: some View {
     NavigationLink(value: open.task.id) {
       VStack(alignment: .leading, spacing: 4) {
-        Text(open.task.id).font(.caption.monospaced()).foregroundStyle(.secondary)
-        Text(open.task.title)
-        if open.isAsked {
-          Label(words("Waits for your answer"), systemImage: "questionmark.bubble")
-            .font(.caption).foregroundStyle(.tint)
+        Text(open.task.title).font(.subheadline.bold())
+        HStack(spacing: 8) {
+          Text(open.task.id).font(.condensed(.footnote))
+          if let holder = open.holder {
+            Text(verbatim: "\(holder.place) \(Date(milliseconds: holder.lastSeen).ago)")
+              .font(.caption).foregroundStyle(.secondary)
+              .accessibilityLabel(
+                words("\(holder.place), seen \(Date(milliseconds: holder.lastSeen).ago)"))
+          }
+          if open.isAsked { Tag(text: words("Waits for your answer")) }
         }
         ForEach(open.waits, id: \.id) { WaitLabel(wait: $0) }
-        if let holder = open.holder {
-          Label(
-            words("\(holder.place), seen \(Date(milliseconds: holder.lastSeen).ago)"),
-            systemImage: "person.wave.2"
-          )
-          .font(.caption).foregroundStyle(.secondary)
-        }
       }
     }
+    .plainRow()
   }
 }
