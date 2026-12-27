@@ -20,6 +20,8 @@ export const Problem = z
       "changedSince",
       "notProposed",
       "notHeld",
+      "overAlready",
+      "circular",
       "tooLarge",
       "broken",
     ]),
@@ -86,18 +88,54 @@ const Holder = z
     session: z.string(),
     place: z.string(),
     url: z.string().optional(),
-    branch: z.string(),
+    branch: z.string().optional(),
     touches: z.array(z.string()).openapi({ description: "The paths it said it would change" }),
     lastSeen: Moment,
   })
   .openapi("Holder", { description: "The session at work on a task" });
+const Wait = z
+  .object({
+    id: Count,
+    task: z.string(),
+    onTask: z.string().optional(),
+    until: Moment.optional(),
+    why: z.string(),
+    writer: z.string(),
+    isBroken: z
+      .boolean()
+      .openapi({
+        description: "The task it is on was dropped: remove the wait, or drop this task as well",
+      }),
+  })
+  .openapi("Wait", { description: "Either `onTask` or `until` is there" });
+export const WaitId = z.coerce.number().int().positive();
+export const WaitInput = z.object({ onTask: TaskId, why: text.optional() }).openapi("WaitInput");
+export const WaitAdded = z.object({ wait: Count }).openapi("WaitAdded");
 const OpenTask = z
-  .object({ task: Task, holder: Holder.optional(), isAsked: z.boolean() })
+  .object({
+    task: Task,
+    holder: Holder.optional(),
+    isAsked: z.boolean(),
+    waits: z.array(Wait).openapi({ description: "Those that still hold it up" }),
+    isStartable: z
+      .boolean()
+      .openapi({ description: "Ready, with no holder, no open question and nothing to wait for" }),
+  })
   .openapi("OpenTask");
 export const OpenTasks = z.object({ tasks: z.array(OpenTask) }).openapi("OpenTasks");
 
 export const TaskInput = z
-  .object({ project: ProjectId, parent: TaskId.optional(), title: line, words: text })
+  .object({
+    project: ProjectId,
+    parent: TaskId.optional(),
+    title: line,
+    words: text,
+    waitsFor: z
+      .array(TaskId)
+      .max(50)
+      .optional()
+      .openapi({ description: "Tasks that have to end first" }),
+  })
   .openapi("TaskInput");
 export const TaskAdded = z.object({ task: z.string() }).openapi("TaskAdded");
 export const TaskEdit = z
@@ -171,7 +209,17 @@ const Event = z
     }),
     event("taskEdited", { before: Written, after: Written }),
     event("stateChanged", { before: TaskState, after: TaskState, quote: z.string().optional() }),
-    event("claimed", { claim: Count, branch: z.string(), touches: z.array(z.string()) }),
+    event("claimed", { claim: Count, branch: z.string().optional(), touches: z.array(z.string()) }),
+    event("moved", { claim: Count, branch: z.string().optional(), touches: z.array(z.string()) }),
+    event("overlapped", { with: z.string(), touches: z.array(z.string()) }),
+    event("waitAdded", {
+      wait: Count,
+      onTask: z.string().optional(),
+      until: Moment.optional(),
+      why: z.string(),
+    }),
+    event("waitEnded", { wait: Count, onTask: z.string(), how: z.enum(["done", "dropped"]) }),
+    event("waitRemoved", { wait: Count, why: z.string() }),
     event("claimEnded", { claim: Count, why: z.string() }),
     event("noted", { note: z.string() }),
     event("asked", { question: Count, ...asked }),
@@ -190,6 +238,7 @@ export const TaskReading = z
   .object({
     task: Task,
     holder: Holder.optional(),
+    waits: z.array(Wait).openapi({ description: "Those that still hold it up" }),
     decisions: z.array(Decision).openapi({ description: "Those that stand" }),
     questions: z.array(Question),
     history: z.array(Event),

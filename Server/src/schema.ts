@@ -25,12 +25,22 @@ export const MIGRATIONS = [
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     task TEXT NOT NULL REFERENCES tasks,
     session TEXT NOT NULL REFERENCES sessions,
-    branch TEXT NOT NULL,
+    branch TEXT,
     touches TEXT NOT NULL,
     readTo INTEGER NOT NULL DEFAULT 0,
     endedAt INTEGER
   ) STRICT;
   CREATE UNIQUE INDEX oneHolder ON claims (task) WHERE endedAt IS NULL;
+  CREATE TABLE waits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task TEXT NOT NULL REFERENCES tasks,
+    onTask TEXT REFERENCES tasks,
+    until INTEGER,
+    why TEXT NOT NULL,
+    writer TEXT NOT NULL,
+    CHECK ((onTask IS NULL) <> (until IS NULL))
+  ) STRICT;
+  CREATE INDEX waitsOnTask ON waits (onTask);
   CREATE TABLE decisions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     task TEXT NOT NULL REFERENCES tasks,

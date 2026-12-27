@@ -38,6 +38,8 @@
               "changedSince",
               "notProposed",
               "notHeld",
+              "overAlready",
+              "circular",
               "tooLarge",
               "broken"
             ]
@@ -146,11 +148,24 @@
           },
           "isAsked": {
             "type": "boolean"
+          },
+          "waits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Wait"
+            },
+            "description": "Those that still hold it up"
+          },
+          "isStartable": {
+            "type": "boolean",
+            "description": "Ready, with no holder, no open question and nothing to wait for"
           }
         },
         "required": [
           "task",
-          "isAsked"
+          "isAsked",
+          "waits",
+          "isStartable"
         ]
       },
       "Task": {
@@ -238,11 +253,49 @@
           "task",
           "session",
           "place",
-          "branch",
           "touches",
           "lastSeen"
         ],
         "description": "The session at work on a task"
+      },
+      "Wait": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "task": {
+            "type": "string"
+          },
+          "onTask": {
+            "type": "string"
+          },
+          "until": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64",
+            "description": "Milliseconds since 1970"
+          },
+          "why": {
+            "type": "string"
+          },
+          "writer": {
+            "type": "string"
+          },
+          "isBroken": {
+            "type": "boolean",
+            "description": "The task it is on was dropped: remove the wait, or drop this task as well"
+          }
+        },
+        "required": [
+          "id",
+          "task",
+          "why",
+          "writer",
+          "isBroken"
+        ],
+        "description": "Either `onTask` or `until` is there"
       },
       "TaskAdded": {
         "type": "object",
@@ -278,6 +331,16 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 20000
+          },
+          "waitsFor": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]{0,19}-[1-9]\\d{0,8}$",
+              "example": "app-1"
+            },
+            "maxItems": 50,
+            "description": "Tasks that have to end first"
           }
         },
         "required": [
@@ -294,6 +357,13 @@
           },
           "holder": {
             "$ref": "#/components/schemas/Holder"
+          },
+          "waits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Wait"
+            },
+            "description": "Those that still hold it up"
           },
           "decisions": {
             "type": "array",
@@ -317,6 +387,7 @@
         },
         "required": [
           "task",
+          "waits",
           "decisions",
           "questions",
           "history"
@@ -429,6 +500,21 @@
             "$ref": "#/components/schemas/ClaimedEvent"
           },
           {
+            "$ref": "#/components/schemas/MovedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/OverlappedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/WaitAddedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/WaitEndedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/WaitRemovedEvent"
+          },
+          {
             "$ref": "#/components/schemas/ClaimEndedEvent"
           },
           {
@@ -449,6 +535,11 @@
             "taskEdited": "#/components/schemas/TaskEditedEvent",
             "stateChanged": "#/components/schemas/StateChangedEvent",
             "claimed": "#/components/schemas/ClaimedEvent",
+            "moved": "#/components/schemas/MovedEvent",
+            "overlapped": "#/components/schemas/OverlappedEvent",
+            "waitAdded": "#/components/schemas/WaitAddedEvent",
+            "waitEnded": "#/components/schemas/WaitEndedEvent",
+            "waitRemoved": "#/components/schemas/WaitRemovedEvent",
             "claimEnded": "#/components/schemas/ClaimEndedEvent",
             "noted": "#/components/schemas/NotedEvent",
             "asked": "#/components/schemas/AskedEvent",
@@ -729,8 +820,287 @@
             },
             "required": [
               "claim",
-              "branch",
               "touches"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "seq",
+          "at",
+          "writer",
+          "detail"
+        ]
+      },
+      "MovedEvent": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "moved"
+            ]
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64",
+            "description": "Milliseconds since 1970"
+          },
+          "writer": {
+            "type": "string",
+            "description": "`developer`, or a session's id after `session:`"
+          },
+          "task": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "object",
+            "properties": {
+              "claim": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "branch": {
+                "type": "string"
+              },
+              "touches": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "claim",
+              "touches"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "seq",
+          "at",
+          "writer",
+          "detail"
+        ]
+      },
+      "OverlappedEvent": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "overlapped"
+            ]
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64",
+            "description": "Milliseconds since 1970"
+          },
+          "writer": {
+            "type": "string",
+            "description": "`developer`, or a session's id after `session:`"
+          },
+          "task": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "object",
+            "properties": {
+              "with": {
+                "type": "string"
+              },
+              "touches": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "with",
+              "touches"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "seq",
+          "at",
+          "writer",
+          "detail"
+        ]
+      },
+      "WaitAddedEvent": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "waitAdded"
+            ]
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64",
+            "description": "Milliseconds since 1970"
+          },
+          "writer": {
+            "type": "string",
+            "description": "`developer`, or a session's id after `session:`"
+          },
+          "task": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "object",
+            "properties": {
+              "wait": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "onTask": {
+                "type": "string"
+              },
+              "until": {
+                "type": "integer",
+                "minimum": 0,
+                "format": "int64",
+                "description": "Milliseconds since 1970"
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "wait",
+              "why"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "seq",
+          "at",
+          "writer",
+          "detail"
+        ]
+      },
+      "WaitEndedEvent": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "waitEnded"
+            ]
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64",
+            "description": "Milliseconds since 1970"
+          },
+          "writer": {
+            "type": "string",
+            "description": "`developer`, or a session's id after `session:`"
+          },
+          "task": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "object",
+            "properties": {
+              "wait": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "onTask": {
+                "type": "string"
+              },
+              "how": {
+                "type": "string",
+                "enum": [
+                  "done",
+                  "dropped"
+                ]
+              }
+            },
+            "required": [
+              "wait",
+              "onTask",
+              "how"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "seq",
+          "at",
+          "writer",
+          "detail"
+        ]
+      },
+      "WaitRemovedEvent": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "waitRemoved"
+            ]
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "at": {
+            "type": "integer",
+            "minimum": 0,
+            "format": "int64",
+            "description": "Milliseconds since 1970"
+          },
+          "writer": {
+            "type": "string",
+            "description": "`developer`, or a session's id after `session:`"
+          },
+          "task": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "object",
+            "properties": {
+              "wait": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "wait",
+              "why"
             ]
           }
         },
@@ -1004,6 +1374,36 @@
           "version",
           "title",
           "words"
+        ]
+      },
+      "WaitAdded": {
+        "type": "object",
+        "properties": {
+          "wait": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "wait"
+        ]
+      },
+      "WaitInput": {
+        "type": "object",
+        "properties": {
+          "onTask": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]{0,19}-[1-9]\\d{0,8}$",
+            "example": "app-1"
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000
+          }
+        },
+        "required": [
+          "onTask"
         ]
       },
       "Questions": {
@@ -1409,7 +1809,7 @@
             }
           },
           "404": {
-            "description": "No such project, or no such parent in it",
+            "description": "No such project, no such parent in it, or no such task to wait for",
             "content": {
               "application/json": {
                 "schema": {
@@ -1842,6 +2242,187 @@
           },
           "409": {
             "description": "`notHeld`: no session is on it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request is over 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tasks/{task}/waits": {
+      "post": {
+        "operationId": "addWait",
+        "description": "The task can't start or be done until the other is.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]{0,19}-[1-9]\\d{0,8}$",
+              "example": "app-1"
+            },
+            "required": true,
+            "name": "task",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaitInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "It waits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitAdded"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request does not match this document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such thing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`over`: this task has ended. `overAlready`: the other has. `circular`: the other waits for this one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request is over 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/waits/{wait}": {
+      "delete": {
+        "operationId": "removeWait",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            "required": true,
+            "name": "wait",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "The request does not match this document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such thing",
             "content": {
               "application/json": {
                 "schema": {
