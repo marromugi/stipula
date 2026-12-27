@@ -1,6 +1,7 @@
 import { z } from "@hono/zod-openapi";
 
 // What the iPhone and the server agree on. openapi.json is written from here and the routes in app.ts with `pnpm openapi`, and the iPhone's code from that.
+// Nothing is null: what isn't there is left out, as Swift's coders don't tell the two apart.
 
 const line = z.string().trim().min(1).max(300);
 const text = z.string().trim().min(1).max(20_000);
@@ -42,7 +43,7 @@ const Task = z
   .object({
     id: z.string(),
     project: z.string(),
-    parent: z.string().nullable(),
+    parent: z.string().optional(),
     title: z.string(),
     words: z.string(),
     version: Count,
@@ -55,8 +56,9 @@ const Holder = z
     task: z.string(),
     session: z.string(),
     place: z.string(),
-    url: z.string().nullable(),
+    url: z.string().optional(),
     branch: z.string(),
+    touches: z.array(z.string()).openapi({ description: "The paths it said it would change" }),
     lastSeen: Moment,
   })
   .openapi("Holder", { description: "The session at work on a task" });
@@ -87,8 +89,8 @@ const Decision = z
     what: z.string(),
     why: z.string(),
     source: Source,
-    quote: z.string().nullable(),
-    replaces: Count.nullable(),
+    quote: z.string().optional(),
+    replaces: Count.optional(),
   })
   .openapi("Decision");
 
@@ -101,15 +103,15 @@ const asked = {
     .openapi({ description: "`approval` is for what spends money or can't be undone" }),
 };
 const Question = z
-  .object({ id: Count, task: z.string(), ...asked, decision: Count.nullable() })
+  .object({ id: Count, task: z.string(), ...asked, decision: Count.optional() })
   .openapi("Question");
 export const Questions = z.object({ questions: z.array(Question) }).openapi("Questions");
 export const QuestionId = z.coerce.number().int().positive();
 export const AnswerInput = z
   .object({
     what: text,
-    standing: Count.nullable().openapi({
-      description: "The decision that already answers the question on the screen, or null",
+    standing: Count.optional().openapi({
+      description: "The decision that already answers the question on the screen, if any",
     }),
   })
   .openapi("AnswerInput");
@@ -125,7 +127,7 @@ const event = <Kind extends string, Detail extends z.ZodRawShape>(kind: Kind, de
       writer: z
         .string()
         .openapi({ description: "`developer`, or a session's id after `session:`" }),
-      task: z.string().nullable(),
+      task: z.string().optional(),
       detail: z.object(detail),
     })
     .openapi(`${kind[0]?.toUpperCase()}${kind.slice(1)}Event`);
@@ -164,9 +166,19 @@ export const TaskReading = z
     history: z.array(Event),
   })
   .openapi("TaskReading");
-export const HistoryPart = z
-  .object({ after: z.coerce.number().int().min(0).default(0).openapi({ type: "integer" }) })
-  .openapi({ description: "The last `seq` read before" });
+export const HistoryPart = z.object({
+  after: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .default(0)
+    .openapi({
+      type: "integer",
+      minimum: 0,
+      default: 0,
+      description: "The last `seq` read before",
+    }),
+});
 export const History = z
   .object({ events: z.array(Event), isComplete: z.boolean() })
   .openapi("History", { description: "Up to 1000 events. Ask again after the last for the rest" });

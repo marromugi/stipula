@@ -27,6 +27,10 @@ const send = async (method: string, path: string, body?: unknown, token = "devel
   const said = await response.text();
   return said === "" ? [response.status] : [response.status, JSON.parse(said) as unknown];
 };
+const raw = async (path: string, body: BodyInit, type?: string) => {
+  const headers = { authorization: "Bearer developer", ...(type && { "content-type": type }) };
+  return (await app.request(path, { method: "POST", headers, body })).status;
+};
 const words = { title: "Sort the list", words: "Newest first" };
 const start = async () => {
   await send("POST", "/v1/projects", { id: "app", name: "App" });
@@ -36,7 +40,7 @@ const claim = async () => {
   const session = { id: "first", place: "cloud", url: "https://example.com/first" };
   await ledger.claimTask(session, { task: "app-1", branch: "sort", touches: ["src"] });
 };
-const holder = { claim: 1, session: "first", place: "cloud", branch: "sort" };
+const holder = { claim: 1, session: "first", place: "cloud", branch: "sort", touches: ["src"] };
 
 it("does nothing for anyone but the developer, on any path", async () => {
   await start();
@@ -60,10 +64,10 @@ it("adds projects and tasks, and lists them", async () => {
   await start();
   const app1 = { id: "app", name: "App" };
   expect(await send("POST", "/v1/projects", app1)).toEqual([409, { code: "taken" }]);
-  expect(await send("POST", "/v1/projects", { id: "other", name: "Other" })).toEqual([204]);
+  expect(await send("POST", "/v1/projects", { id: "other", name: "Another" })).toEqual([204]);
   expect(await send("GET", "/v1/projects")).toEqual([
     200,
-    { projects: [app1, { id: "other", name: "Other" }] },
+    { projects: [app1, { id: "other", name: "Another" }] },
   ]);
   const part = { project: "app", parent: "app-1", ...words };
   expect(await send("POST", "/v1/tasks", part)).toEqual([201, { task: "app-2" }]);
@@ -76,7 +80,7 @@ it("adds projects and tasks, and lists them", async () => {
     { code: "notFound" },
   ]);
   await claim();
-  const task = { id: "app-1", project: "app", parent: null, ...words, version: 1, state: "ready" };
+  const task = { id: "app-1", project: "app", ...words, version: 1, state: "ready" };
   expect(await send("GET", "/v1/tasks?project=app")).toMatchObject([
     200,
     { tasks: [{ task, holder, isAsked: false }, { task: { id: "app-2", parent: "app-1" } }] },
@@ -125,15 +129,12 @@ it("answers a question, and again only over the answer that was seen", async () 
   await ledger.ask(1, { ...asked, options: [...asked.options] });
   expect(await send("GET", "/v1/questions")).toEqual([
     200,
-    { questions: [{ id: 1, task: "app-1", ...asked, decision: null }] },
+    { questions: [{ id: 1, task: "app-1", ...asked }] },
   ]);
   const path = "/v1/questions/1/answer";
-  expect(await send("PUT", path, { what: "Newest", standing: null })).toEqual([
-    200,
-    { decision: 1 },
-  ]);
+  expect(await send("PUT", path, { what: "Newest" })).toEqual([200, { decision: 1 }]);
   expect(await send("GET", "/v1/questions")).toEqual([200, { questions: [] }]);
-  const again = { what: "Oldest", standing: null };
+  const again = { what: "Oldest" };
   expect(await send("PUT", path, again)).toEqual([409, { code: "changedSince" }]);
   expect(await send("PUT", path, { ...again, standing: 1 })).toEqual([200, { decision: 2 }]);
   expect(await send("PUT", "/v1/questions/9/answer", again)).toEqual([404, { code: "notFound" }]);
@@ -147,6 +148,20 @@ it("answers a question, and again only over the answer that was seen", async () 
   ]);
 });
 
+it("takes a request as clients send it: with a charset, with an empty body, and up to 256 KiB", async () => {
+  await start();
+  const json = "application/json; charset=utf-8";
+  const title = { project: "app", title: "T" };
+  expect(await raw("/v1/tasks", JSON.stringify({ ...title, words: "W" }), json)).toBe(201);
+  expect(await raw("/v1/tasks/app-2/drop", new Uint8Array())).toBe(204);
+  const sized = (size: number) => {
+    const empty = JSON.stringify({ ...title, words: "W", more: "" });
+    return empty.replace('"more":""', `"more":"${"m".repeat(size - empty.length)}"`);
+  };
+  expect(await raw("/v1/tasks", sized(256 * 1024), json)).toBe(201);
+  expect(await raw("/v1/tasks", sized(256 * 1024 + 1), json)).toBe(413);
+});
+
 it("gives the history in parts", async () => {
   await start();
   await runInDurableObject(ledger, (_, { storage }) => {
@@ -155,7 +170,10 @@ it("gives the history in parts", async () => {
        INSERT INTO events (at, writer, kind, task, detail) SELECT i, 'session:first', 'noted', 'app-1', '{"note":"n"}' FROM n`,
     );
   });
-  const events = await ledger.history(0, 2000);
+  // The first is on no task, and says so by leaving it out.
+  const events = (await ledger.history(0, 2000)).map(({ task, ...event }) =>
+    task === null ? event : { ...event, task },
+  );
   expect(await send("GET", "/v1/history")).toEqual([
     200,
     { events: events.slice(0, 1000), isComplete: false },
@@ -175,18 +193,17 @@ it("takes only what openapi.json says", async () => {
     invalid,
   );
   expect(await send("PUT", "/v1/tasks/app-1", words)).toEqual(invalid);
-  expect(await send("PUT", "/v1/questions/1/answer", { what: "Newest" })).toEqual(invalid);
+  expect(await send("PUT", "/v1/questions/1/answer", { what: " " })).toEqual(invalid);
   expect(await send("GET", "/v1/tasks/nothing")).toEqual(invalid);
   expect(await send("GET", "/v1/history?after=-1")).toEqual(invalid);
   const large = { project: "app", title: "T", words: "w".repeat(300_000) };
   expect(await send("POST", "/v1/tasks", large)).toEqual([413, { code: "tooLarge" }]);
   expect(await send("GET", "/v1/other")).toEqual([404, { code: "notFound" }]);
-  const plain = await app.request("/v1/tasks", {
-    method: "POST",
-    headers: { authorization: "Bearer developer", "content-type": "text/plain" },
-    body: JSON.stringify({ project: "app", ...words }),
-  });
-  expect(plain.status).toBe(400);
+  const task = JSON.stringify({ project: "app", ...words });
+  expect(await raw("/v1/tasks", task, "text/plain")).toBe(400);
+  expect(await raw("/v1/tasks", "{", "application/json")).toBe(400);
+  expect(await raw("/v1/tasks", new TextEncoder().encode("{}"))).toBe(400);
+  expect(await raw("/v1/tasks", new Uint8Array())).toBe(400);
   expect(await ledger.history()).toEqual(before);
 });
 

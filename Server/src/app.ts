@@ -31,6 +31,18 @@ const MOST_EVENTS = 1000;
 const problem = (code: Problem["code"]): Problem => ({ code });
 const refuse = (c: Context, why: Problem["code"]) =>
   why === "notFound" ? c.json(problem(why), 404) : c.json(problem(why), 409);
+type Present<Value> = Value extends null
+  ? undefined
+  : Value extends (infer Item)[]
+    ? Present<Item>[]
+    : Value extends object
+      ? { [Name in keyof Value]: Present<Value[Name]> }
+      : Value;
+/** What the ledger holds as null is left out of what the app reads. */
+const present = <Value>(value: Value) =>
+  JSON.parse(
+    JSON.stringify(value, (_, inner: unknown) => (inner === null ? undefined : inner)),
+  ) as Present<Value>;
 const problemResponse = (description: string) => ({
   description,
   content: { "application/json": { schema: Problem } },
@@ -82,12 +94,16 @@ export function appFor(
     createMiddleware(async (c, next) =>
       (await isDeveloper(c.req.raw)) ? next() : c.json(problem("signedOut"), 401),
     ),
-    // The library passes over a body of another type as if there were none.
+    // The library passes over a body of another type, or of none, as if it were empty.
     createMiddleware(async (c, next) => {
       const type = c.req.header("content-type")?.split(";")[0]?.trim().toLowerCase();
-      return c.req.raw.body === null || type === "application/json"
-        ? next()
-        : c.json(problem("invalid"), 400);
+      if (type !== undefined && type !== "application/json") return c.json(problem("invalid"), 400);
+      if (type === undefined) {
+        const headers = new Headers(c.req.raw.headers);
+        headers.set("content-type", "application/json");
+        c.req.raw = new Request(c.req.raw, { headers });
+      }
+      return next();
     }),
     bodyLimit({ maxSize: LARGEST_BODY, onError: (c) => c.json(problem("tooLarge"), 413) }),
   );
@@ -129,7 +145,9 @@ export function appFor(
     async (c) => {
       const tasks = await ledger.listTasks(c.req.valid("query").project);
       return c.json(
-        { tasks: tasks.map(({ holder, isAsked, ...task }) => ({ task, holder, isAsked })) },
+        {
+          tasks: present(tasks).map(({ holder, isAsked, ...task }) => ({ task, holder, isAsked })),
+        },
         200,
       );
     },
@@ -163,7 +181,7 @@ export function appFor(
     }),
     async (c) => {
       const reading = await ledger.readTask(c.req.valid("param").task);
-      return reading ? c.json(reading, 200) : c.json(problem("notFound"), 404);
+      return reading ? c.json(present(reading), 200) : c.json(problem("notFound"), 404);
     },
   );
   app.openapi(
@@ -243,7 +261,7 @@ export function appFor(
       security,
       responses: { 200: json("Those that wait for an answer, oldest first", Questions), ...always },
     }),
-    async (c) => c.json({ questions: await ledger.openQuestions() }, 200),
+    async (c) => c.json({ questions: present(await ledger.openQuestions()) }, 200),
   );
   app.openapi(
     createRoute({
@@ -278,7 +296,7 @@ export function appFor(
     async (c) => {
       const events = await ledger.history(c.req.valid("query").after, MOST_EVENTS + 1);
       return c.json(
-        { events: events.slice(0, MOST_EVENTS), isComplete: events.length <= MOST_EVENTS },
+        { events: present(events.slice(0, MOST_EVENTS)), isComplete: events.length <= MOST_EVENTS },
         200,
       );
     },

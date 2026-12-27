@@ -20,6 +20,7 @@ export type Holder = {
   place: string;
   url: string | null;
   branch: string;
+  touches: string[];
   lastSeen: number;
 };
 /** `heard` is the developer's answer as a session heard it in conversation, kept with their words. */
@@ -186,14 +187,14 @@ export class Ledger extends DurableObject {
   answer(
     question: number,
     what: string,
-    standing: number | null = null,
+    standing?: number,
   ): Yes<{ decision: number }> | No<"notFound" | "over" | "changedSince"> {
     return this.write(() => {
       const asked = this.question(question);
       const task = asked && this.task(asked.task);
       if (!task) return no("notFound");
       if (isOver(task)) return no("over");
-      if (asked.decision !== standing) return no("changedSince");
+      if (asked.decision !== (standing ?? null)) return no("changedSince");
       return {
         ok: true,
         decision: this.newDecision(DEVELOPER, task.id, {
@@ -240,12 +241,7 @@ export class Ledger extends DurableObject {
       takeOver?: { claim: number; why: string };
     },
   ):
-    | Yes<{
-        claim: number;
-        task: Task;
-        overlaps: (Holder & { touches: string[] })[];
-        unread: Event[];
-      }>
+    | Yes<{ claim: number; task: Task; overlaps: Holder[]; unread: Event[] }>
     | No<"notFound" | "notReady">
     | (No<"taken"> & { holder: Holder }) {
     return this.write(() => {
@@ -461,8 +457,8 @@ export class Ledger extends DurableObject {
   private claim = (id: number) => this.first<Claim>("SELECT * FROM claims WHERE id = ?", id);
   private question = (id: number) => this.questionsWhere("id = ?", id)[0];
 
-  private holders(project?: string): (Holder & { touches: string[] })[] {
-    return this.all<Holder & { touches: string }>(
+  private holders(project?: string): Holder[] {
+    return this.all<Omit<Holder, "touches"> & { touches: string }>(
       `SELECT claims.id AS claim, task, session, place, url, branch, touches, lastSeen
        FROM claims JOIN sessions ON sessions.id = session JOIN tasks ON tasks.id = task
        WHERE endedAt IS NULL AND project = coalesce(?, project) ORDER BY claims.id`,
@@ -470,10 +466,7 @@ export class Ledger extends DurableObject {
     ).map((holder) => ({ ...holder, touches: JSON.parse(holder.touches) as string[] }));
   }
   private holder(task: string): Holder | undefined {
-    const found = this.holders().find((holder) => holder.task === task);
-    if (!found) return undefined;
-    const { touches: _, ...holder } = found;
-    return holder;
+    return this.holders().find((holder) => holder.task === task);
   }
   private meet({ id, place, url }: Session): void {
     this.sql.exec(

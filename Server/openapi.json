@@ -111,10 +111,7 @@
             "type": "string"
           },
           "parent": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "title": {
             "type": "string"
@@ -133,7 +130,6 @@
         "required": [
           "id",
           "project",
-          "parent",
           "title",
           "words",
           "version",
@@ -166,13 +162,17 @@
             "type": "string"
           },
           "url": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "branch": {
             "type": "string"
+          },
+          "touches": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The paths it said it would change"
           },
           "lastSeen": {
             "type": "integer",
@@ -186,8 +186,8 @@
           "task",
           "session",
           "place",
-          "url",
           "branch",
+          "touches",
           "lastSeen"
         ],
         "description": "The session at work on a task"
@@ -290,16 +290,10 @@
             "$ref": "#/components/schemas/Source"
           },
           "quote": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "replaces": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": "integer",
             "minimum": 0
           }
         },
@@ -308,9 +302,7 @@
           "task",
           "what",
           "why",
-          "source",
-          "quote",
-          "replaces"
+          "source"
         ]
       },
       "Source": {
@@ -355,10 +347,7 @@
             "description": "`approval` is for what spends money or can't be undone"
           },
           "decision": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": "integer",
             "minimum": 0
           }
         },
@@ -367,8 +356,7 @@
           "task",
           "words",
           "options",
-          "kind",
-          "decision"
+          "kind"
         ]
       },
       "Event": {
@@ -440,10 +428,7 @@
             "description": "`developer`, or a session's id after `session:`"
           },
           "task": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "detail": {
             "type": "object",
@@ -466,7 +451,6 @@
           "seq",
           "at",
           "writer",
-          "task",
           "detail"
         ]
       },
@@ -494,10 +478,7 @@
             "description": "`developer`, or a session's id after `session:`"
           },
           "task": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "detail": {
             "type": "object",
@@ -530,7 +511,6 @@
           "seq",
           "at",
           "writer",
-          "task",
           "detail"
         ]
       },
@@ -558,10 +538,7 @@
             "description": "`developer`, or a session's id after `session:`"
           },
           "task": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "detail": {
             "type": "object",
@@ -584,7 +561,6 @@
           "seq",
           "at",
           "writer",
-          "task",
           "detail"
         ]
       },
@@ -627,10 +603,7 @@
             "description": "`developer`, or a session's id after `session:`"
           },
           "task": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "detail": {
             "type": "object",
@@ -656,7 +629,6 @@
           "seq",
           "at",
           "writer",
-          "task",
           "detail"
         ]
       },
@@ -684,10 +656,7 @@
             "description": "`developer`, or a session's id after `session:`"
           },
           "task": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "detail": {
             "type": "object",
@@ -718,7 +687,6 @@
           "seq",
           "at",
           "writer",
-          "task",
           "detail"
         ]
       },
@@ -746,10 +714,7 @@
             "description": "`developer`, or a session's id after `session:`"
           },
           "task": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "detail": {
             "type": "object",
@@ -773,7 +738,6 @@
           "seq",
           "at",
           "writer",
-          "task",
           "detail"
         ]
       },
@@ -801,10 +765,7 @@
             "description": "`developer`, or a session's id after `session:`"
           },
           "task": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "detail": {
             "type": "object",
@@ -823,7 +784,6 @@
           "seq",
           "at",
           "writer",
-          "task",
           "detail"
         ]
       },
@@ -851,10 +811,7 @@
             "description": "`developer`, or a session's id after `session:`"
           },
           "task": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "detail": {
             "type": "object",
@@ -899,7 +856,6 @@
           "seq",
           "at",
           "writer",
-          "task",
           "detail"
         ]
       },
@@ -927,10 +883,7 @@
             "description": "`developer`, or a session's id after `session:`"
           },
           "task": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "detail": {
             "type": "object",
@@ -973,7 +926,6 @@
           "seq",
           "at",
           "writer",
-          "task",
           "detail"
         ]
       },
@@ -1037,17 +989,13 @@
             "maxLength": 20000
           },
           "standing": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": "integer",
             "minimum": 0,
-            "description": "The decision that already answers the question on the screen, or null"
+            "description": "The decision that already answers the question on the screen, if any"
           }
         },
         "required": [
-          "what",
-          "standing"
+          "what"
         ]
       },
       "History": {
@@ -1972,9 +1920,13 @@
         "parameters": [
           {
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "description": "The last `seq` read before"
             },
             "required": false,
+            "description": "The last `seq` read before",
             "name": "after",
             "in": "query"
           }
