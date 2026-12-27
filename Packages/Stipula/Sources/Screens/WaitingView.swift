@@ -9,11 +9,12 @@ struct WaitingView: View {
   var body: some View {
     List {
       UnreadRow(desk: desk)
+      // First, as they are gone after some minutes.
+      ForEach(desk.asking, id: \.id) { AskingRow(asking: $0, desk: desk).plainRow() }
       ForEach(desk.questions, id: \.id) { question in
         NavigationLink(value: question) { QuestionRow(question: question, desk: desk) }
           .plainRow()
       }
-      ForEach(desk.asking, id: \.id) { AskingRow(asking: $0, desk: desk).plainRow() }
       if desk.waiting == 0 {
         NothingView(
           desk: desk, title: words("Nothing waits for you"),
@@ -30,7 +31,8 @@ struct WaitingView: View {
     .onBackdrop(isLit: desk.waiting > 0)
     .safeAreaBar(edge: .top) {
       ScreenTitle(
-        title: Place.waiting.title, caption: desk.waiting > 0 ? "WAITING FOR YOU" : "ALL CLEAR"
+        title: Place.waiting.title,
+        caption: desk.isRead && desk.waiting == 0 ? "ALL CLEAR" : "WAITING FOR YOU"
       ) {
         if desk.isRead {
           WaitingCount(count: desk.waiting)
@@ -115,7 +117,7 @@ private struct AskingRow: View {
         VStack(alignment: .leading, spacing: 2) {
           Text(asking.name).font(.subheadline.bold())
           Text(words("Allow it only if the page you opened shows this number."))
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.footnote)
             .fixedSize(horizontal: false, vertical: true)
         }
       }

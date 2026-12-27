@@ -5,6 +5,7 @@ struct TaskView: View {
   @State private var task: OpenedTask
   private let desk: Desk
   @State private var isDropping = false
+  @State private var asked: Question?
 
   init(task: OpenedTask, desk: Desk) {
     _task = State(initialValue: task)
@@ -52,6 +53,7 @@ struct TaskView: View {
         }
       }
     }
+    .navigationDestination(item: $asked) { QuestionView(question: $0, desk: desk) }
     .whileLookedAt {
       await task.refresh()
       return !task.isUnread
@@ -64,30 +66,19 @@ struct TaskView: View {
       .bareRow()
     let questions = desk.questions.filter { $0.task == task.id }
     ForEach(questions, id: \.id) { question in
-      // A link in a row would get the row's own arrow beside the button.
-      ZStack {
-        NavigationLink {
-          QuestionView(question: question, desk: desk)
-        } label: {
-          EmptyView()
-        }
-        .opacity(0)
+      Button {
+        asked = question
+      } label: {
         HStack {
           VStack(alignment: .leading, spacing: 2) {
             Text(words("Waits for your answer"))
             if questions.count > 1 { Text(question.words).font(.caption.bold()).lineLimit(1) }
           }
           Spacer()
-          Image(systemName: "chevron.right").font(.footnote.bold())
+          Image(systemName: "chevron.right").font(.footnote.bold()).accessibilityHidden(true)
         }
-        .font(.subheadline.weight(.heavy)).foregroundStyle(.black)
-        .padding(.horizontal, 18).padding(.vertical, 12)
-        .background(.signal, in: .rect(cornerRadius: 23))
-        .accessibilityHidden(true)
       }
-      .accessibilityElement(children: .combine)
-      .accessibilityLabel(words("Waits for your answer"))
-      .accessibilityValue(questions.count > 1 ? question.words : "")
+      .buttonStyle(SignalButtonStyle())
       .bareRow()
     }
     if reading.task.state == .proposed {
@@ -124,7 +115,7 @@ struct TaskView: View {
       HStack(alignment: .firstTextBaseline, spacing: 14) {
         Text(Date(milliseconds: event.at).stamp)
           .font(.condensed(.footnote)).foregroundStyle(.secondary)
-          .frame(minWidth: 44, alignment: .leading)
+          .frame(minWidth: 44, alignment: .leading).fixedSize()
         VStack(alignment: .leading, spacing: 3) {
           Text(event.title).font(.subheadline.bold())
           if let detail = event.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }

@@ -4,6 +4,8 @@ import SwiftUI
 struct HomeView: View {
   @State private var desk: Desk
   @State private var place = Place.waiting
+  /// Counts up when a tab is started over.
+  @State private var rounds: [Place: Int] = [:]
   private let signOut: () -> Void
 
   init(desk: Desk, signOut: @escaping () -> Void) {
@@ -16,13 +18,23 @@ struct HomeView: View {
       ForEach(Place.allCases, id: \.self) { place in
         Tab(value: place) {
           NavigationStack { root(of: place) }
+            .id(rounds[place, default: 0])
             #if os(iOS)
               .toolbarVisibility(.hidden, for: .tabBar)
             #endif
         }
       }
     }
-    .environment(\.place, $place)
+    .environment(
+      \.place,
+      .init {
+        place
+      } set: { chosen in
+        // The tab that is open already goes back to its first screen.
+        if chosen == place { rounds[place, default: 0] += 1 }
+        place = chosen
+      }
+    )
     .tint(.primary)
     // What an agent asks shows up by itself while the app is looked at.
     .whileLookedAt {

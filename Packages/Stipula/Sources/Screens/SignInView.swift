@@ -26,7 +26,6 @@ struct SignInView: View {
         finish(result)
       }
       .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
-      .id(colorScheme)  // It keeps the style it was made with.
       .frame(height: 50)
       .disabled(account.isSigningIn)
       .overlay { if account.isSigningIn { ProgressView() } }

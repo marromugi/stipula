@@ -75,8 +75,11 @@ private struct Mist: View, Animatable {
 extension View {
   /// What every screen stands on: its lists have no ground of their own.
   func onBackdrop(isLit: Bool) -> some View {
-    listStyle(.plain)
-      .scrollContentBackground(.hidden)
+    listStyle(.plain).mistBehind(isLit: isLit)
+  }
+
+  func mistBehind(isLit: Bool) -> some View {
+    scrollContentBackground(.hidden)
       .scrollEdgeEffectStyle(.soft, for: .top)
       .background { Backdrop(isLit: isLit) }
   }

@@ -14,20 +14,23 @@ struct NewTaskView: View {
 
   var body: some View {
     Form {
-      Picker(
-        words("Project"),
-        selection: .init {
-          chosen
-        } set: {
-          project = $0
+      Group {
+        Picker(
+          words("Project"),
+          selection: .init {
+            chosen
+          } set: {
+            project = $0
+          }
+        ) {
+          if chosen == nil { Text(words("Choose")).tag(String?.none) }
+          ForEach(desk.projects, id: \.id) { Text($0.name).tag(Optional($0.id)) }
         }
-      ) {
-        if chosen == nil { Text(words("Choose")).tag(String?.none) }
-        ForEach(desk.projects, id: \.id) { Text($0.name).tag(Optional($0.id)) }
+        TextField(words("Title"), text: $title)
+        Paragraphs(
+          prompt: words("What you want, and what done looks like"), text: $text, lines: 5)
       }
-      TextField(words("Title"), text: $title)
-      Paragraphs(
-        prompt: words("What you want, and what done looks like"), text: $text, lines: 5)
+      .listRowBackground(Color.primary.opacity(0.07))
     }
     .navigationTitle(words("New task"))
     .addingButtons(isReady: chosen != nil && !title.isBlank && !text.isBlank, desk: desk) {
@@ -44,19 +47,22 @@ struct NewProjectView: View {
 
   var body: some View {
     Form {
-      TextField(words("Name"), text: $name)
-      Section {
-        TextField(words("ID"), text: $id)
-          .autocorrectionDisabled()
-          #if os(iOS)
-            .textInputAutocapitalization(.never)
-          #endif
-      } footer: {
-        Text(
-          words(
-            "Small letters and digits, starting with a letter. It stands before the number of each task, as in app-1."
-          ))
+      Group {
+        TextField(words("Name"), text: $name)
+        Section {
+          TextField(words("ID"), text: $id)
+            .autocorrectionDisabled()
+            #if os(iOS)
+              .textInputAutocapitalization(.never)
+            #endif
+        } footer: {
+          Text(
+            words(
+              "Small letters and digits, starting with a letter. It stands before the number of each task, as in app-1."
+            ))
+        }
       }
+      .listRowBackground(Color.primary.opacity(0.07))
     }
     .navigationTitle(words("New project"))
     .addingButtons(
@@ -89,6 +95,7 @@ private struct AddingButtons: ViewModifier {
   func body(content: Content) -> some View {
     content
       .font(.subheadline)
+      .mistBehind(isLit: false)
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
