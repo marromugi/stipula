@@ -1,0 +1,187 @@
+package import Foundation
+import Markdown
+
+/// A part of a text written in Markdown, as a screen shows it.
+package nonisolated indirect enum Block: Equatable, Sendable {
+  case heading(level: Int, [Piece])
+  case paragraph([Piece])
+  case list([Item])
+  case quote([Block])
+  /// Shown letter by letter: code, and a table.
+  case code(String)
+  case rule
+
+  package struct Item: Equatable, Sendable {
+    package enum Mark: Equatable, Sendable {
+      case bullet
+      case number(Int)
+      case box(isChecked: Bool)
+    }
+    package let mark: Mark
+    package let blocks: [Block]
+  }
+
+  /// Lines stay where they were broken, so that a text that isn't Markdown reads as it was written.
+  package static func read(_ text: String) -> [Block] {
+    let lines = text.split(omittingEmptySubsequences: false) { ["\n", "\r", "\r\n"].contains($0) }
+    guard lines.allSatisfy({ $0.nesting <= 30 }) else { return [.paragraph([Piece(text: text)])] }
+    // Otherwise quotes and dashes are changed to others.
+    let document = Document(parsing: text.partingStars(), options: .disableSmartOpts)
+    return Reader(lines: lines).blocks(in: document, depth: 0)
+  }
+}
+
+/// Some letters that are set the same way.
+package nonisolated struct Piece: Equatable, Sendable {
+  package struct Style: OptionSet, Hashable, Sendable {
+    package let rawValue: Int
+    package init(rawValue: Int) { self.rawValue = rawValue }
+    package static let bold = Style(rawValue: 1)
+    package static let italic = Style(rawValue: 2)
+    package static let struck = Style(rawValue: 4)
+    package static let code = Style(rawValue: 8)
+  }
+  package var text: String
+  package var style: Style = []
+  package var link: URL?
+}
+
+private nonisolated struct Reader {
+  /// Deeper than anyone writes. What is in there is shown as it is written.
+  static let deepest = 8
+
+  let lines: [Substring]
+
+  func blocks(in parent: any Markup, depth: Int) -> [Block] {
+    parent.children.map { block($0, depth: depth) }
+  }
+
+  private func block(_ markup: any Markup, depth: Int) -> Block {
+    guard depth < Self.deepest else { return .paragraph([Piece(text: source(of: markup))]) }
+    switch markup {
+    case let heading as Heading: return .heading(level: heading.level, inlines(in: heading))
+    case let paragraph as Paragraph: return .paragraph(inlines(in: paragraph))
+    case let list as UnorderedList:
+      return .list(list.listItems.map { item($0, or: .bullet, depth: depth) })
+    case let list as OrderedList:
+      return .list(
+        zip(Int(list.startIndex)..., list.listItems).map { number, listed in
+          item(listed, or: .number(number), depth: depth)
+        })
+    case let quote as BlockQuote: return .quote(blocks(in: quote, depth: depth + 1))
+    case let code as CodeBlock:
+      return .code(code.code.withoutParts().trimmingSuffix(while: \.isNewline))
+    case is ThematicBreak: return .rule
+    case is Table: return .code(source(of: markup))
+    default: return .paragraph([Piece(text: source(of: markup))])
+    }
+  }
+
+  private func item(_ item: ListItem, or mark: Block.Item.Mark, depth: Int) -> Block.Item {
+    .init(
+      mark: item.checkbox.map { .box(isChecked: $0 == .checked) } ?? mark,
+      blocks: blocks(in: item, depth: depth + 1))
+  }
+
+  private func source(of markup: any Markup) -> String {
+    guard let range = markup.range else { return markup.format().withoutParts() }
+    let last = min(range.upperBound.line, lines.count)
+    return lines[(range.lowerBound.line - 1)..<last].joined(separator: "\n")
+      .trimmingSuffix(while: \.isNewline)
+  }
+
+  private func inlines(in parent: any Markup) -> [Piece] {
+    parent.children.flatMap { inline($0, []) }
+  }
+
+  private func inline(_ markup: any Markup, _ style: Piece.Style) -> [Piece] {
+    func all(_ added: Piece.Style = []) -> [Piece] {
+      markup.children.flatMap { inline($0, style.union(added)) }
+    }
+    func plain(_ text: String) -> [Piece] {
+      [Piece(text: text.withoutParts(), style: style)]
+    }
+    switch markup {
+    case let text as Text: return plain(text.string)
+    case let code as InlineCode:
+      return [Piece(text: code.code.withoutParts(), style: style.union(.code))]
+    case is SoftBreak, is LineBreak: return plain("\n")
+    case is Strong: return all(.bold)
+    case is Emphasis: return all(.italic)
+    case is Strikethrough: return all(.struck)
+    case let link as Link: return leading(all(), to: link.destination)
+    case let image as Image: return leading(all(), to: image.source)
+    case let html as InlineHTML: return plain(html.rawHTML)
+    default: return plain(markup.format())
+    }
+  }
+
+  /// Only the web is opened. Any other address is written out, as nothing else would show it.
+  private func leading(_ label: [Piece], to address: String?) -> [Piece] {
+    guard let address = address?.withoutParts(), !address.isEmpty else { return label }
+    let shown = label.isEmpty ? [Piece(text: address)] : label
+    if let url = URL(string: address), ["https", "http"].contains(url.scheme?.lowercased()) {
+      return shown.map { Piece(text: $0.text, style: $0.style, link: url) }
+    }
+    return shown.map(\.text).joined() == address ? shown : shown + [Piece(text: " (\(address))")]
+  }
+}
+
+extension Substring {
+  /// How many quotes and lists begin on this line, inside each other. The parser goes one call
+  /// deeper for each, and a line of `>` would run it out of stack.
+  fileprivate nonisolated var nesting: Int {
+    var found = 0
+    for word in split(whereSeparator: \.isWhitespace) {
+      let rest = word.drop { $0 == ">" }
+      found += word.count - rest.count
+      if rest.isEmpty { continue }
+      let isListed =
+        ["-", "+", "*"].contains(rest)
+        || (rest.last == "." || rest.last == ")") && rest.dropLast().allSatisfy(\.isNumber)
+      guard isListed else { break }
+      found += 1
+    }
+    return found
+  }
+}
+
+extension String {
+  /// Punctuation to Markdown, in a script nobody writes in any more.
+  private nonisolated static let part: Character = "\u{10A57}"
+
+  /// Markdown takes `**「この」**字` for asterisks: with a letter outside, bold may not begin or end
+  /// with punctuation. Japanese puts no space there, so what counts as punctuation is put on both
+  /// sides, and taken out again from what was read.
+  fileprivate nonisolated func partingStars() -> String {
+    var parted = ""
+    var before: Character?
+    var rest = self[...]
+    while let next = rest.first {
+      let stars = rest.prefix { $0 == "*" }
+      guard !stars.isEmpty else {
+        parted.append(next)
+        before = next
+        rest.removeFirst()
+        continue
+      }
+      rest = rest[stars.endIndex...]
+      if let before, let after = rest.first, before != "\\", !before.isWhitespace,
+        !after.isWhitespace, !before.isASCII || !after.isASCII
+      {
+        parted += "\(Self.part)\(stars)\(Self.part)"
+      } else {
+        parted += stars
+      }
+      before = "*"
+    }
+    return parted
+  }
+  fileprivate nonisolated func withoutParts() -> String { filter { $0 != Self.part } }
+
+  fileprivate nonisolated func trimmingSuffix(while isLeftOut: (Character) -> Bool) -> String {
+    var kept = self[...]
+    while let last = kept.last, isLeftOut(last) { kept.removeLast() }
+    return String(kept)
+  }
+}

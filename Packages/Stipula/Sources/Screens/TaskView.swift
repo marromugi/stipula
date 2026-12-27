@@ -97,7 +97,7 @@ struct TaskView: View {
         Link(words("Open its session"), destination: link).font(.footnote.bold()).plainRow()
       }
     }
-    Text(reading.task.words).font(.subheadline).lineSpacing(4).textSelection(.enabled)
+    MarkdownText(text: reading.task.words).font(.subheadline).lineSpacing(4).textSelection(.enabled)
       .bareRow()
     ForEach(reading.waits, id: \.id) { WaitLabel(wait: $0).bareRow() }
     if !reading.decisions.isEmpty {
