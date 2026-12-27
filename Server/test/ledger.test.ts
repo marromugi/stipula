@@ -367,8 +367,12 @@ describe("a question", () => {
     expect(await ledger.decide(held, { ...guess, settles })).toMatchObject({
       why: "developersToAnswer",
     });
-    await ledger.decide(held, { what: "Oldest", why: "", source, settles });
-    await ledger.answer(question, "Newest after all");
+    const oldest = await ledger.decide(held, { what: "Oldest", why: "", source, settles });
+    if (!oldest.ok) throw new Error(oldest.why);
+    const unseen = { ok: false, why: "changedSince" };
+    expect(await ledger.answer(question, "Newest after all")).toEqual(unseen);
+    expect(await ledger.answer(question, "Newest after all", answered.decision)).toEqual(unseen);
+    await ledger.answer(question, "Newest after all", oldest.decision);
     expect((await ledger.readTask(task))?.decisions.map(({ what }) => what)).toEqual([
       "Newest after all",
     ]);
@@ -441,7 +445,7 @@ describe("the history", () => {
     );
     await ledger.decide(2, { ...guess });
     await ledger.decide(2, { ...said, settles: { question: 1 } });
-    await ledger.answer(1, "Yes");
+    await ledger.answer(1, "Yes", 2);
     const last = (await ledger.history()).at(-1)?.seq;
 
     const task = {

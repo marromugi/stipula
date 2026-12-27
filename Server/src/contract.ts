@@ -1,0 +1,184 @@
+import { z } from "@hono/zod-openapi";
+
+// What the iPhone and the server agree on. openapi.json is written from here and the routes in app.ts with `pnpm openapi`, and the iPhone's code from that.
+// Nothing is null: what isn't there is left out, as Swift's coders don't tell the two apart.
+
+const line = z.string().trim().min(1).max(300);
+const text = z.string().trim().min(1).max(20_000);
+const Count = z.int().min(0);
+const Moment = Count.openapi({ format: "int64", description: "Milliseconds since 1970" });
+
+/** What the server refuses, for the app to say in its own words. */
+export const Problem = z
+  .object({
+    code: z.enum([
+      "invalid",
+      "signedOut",
+      "notFound",
+      "taken",
+      "over",
+      "changedSince",
+      "notProposed",
+      "notHeld",
+      "tooLarge",
+      "broken",
+    ]),
+  })
+  .openapi("Problem");
+export type Problem = z.infer<typeof Problem>;
+
+export const ProjectId = z
+  .string()
+  .regex(/^[a-z][a-z0-9]{0,19}$/)
+  .openapi({ description: "Stands before the number of each of its tasks", example: "app" });
+export const TaskId = z
+  .string()
+  .regex(/^[a-z][a-z0-9]{0,19}-[1-9]\d{0,8}$/)
+  .openapi({ example: "app-1" });
+export const Project = z.object({ id: ProjectId, name: line }).openapi("Project");
+export const Projects = z.object({ projects: z.array(Project) }).openapi("Projects");
+
+const TaskState = z.enum(["proposed", "ready", "done", "dropped"]).openapi("TaskState");
+const Task = z
+  .object({
+    id: z.string(),
+    project: z.string(),
+    parent: z.string().optional(),
+    title: z.string(),
+    words: z.string(),
+    version: Count,
+    state: TaskState,
+  })
+  .openapi("Task");
+const Holder = z
+  .object({
+    claim: Count,
+    task: z.string(),
+    session: z.string(),
+    place: z.string(),
+    url: z.string().optional(),
+    branch: z.string(),
+    touches: z.array(z.string()).openapi({ description: "The paths it said it would change" }),
+    lastSeen: Moment,
+  })
+  .openapi("Holder", { description: "The session at work on a task" });
+const OpenTask = z
+  .object({ task: Task, holder: Holder.optional(), isAsked: z.boolean() })
+  .openapi("OpenTask");
+export const OpenTasks = z.object({ tasks: z.array(OpenTask) }).openapi("OpenTasks");
+
+export const TaskInput = z
+  .object({ project: ProjectId, parent: TaskId.optional(), title: line, words: text })
+  .openapi("TaskInput");
+export const TaskAdded = z.object({ task: z.string() }).openapi("TaskAdded");
+export const TaskEdit = z
+  .object({
+    version: Count.openapi({ description: "Of the task as it was on the screen" }),
+    title: line,
+    words: text,
+  })
+  .openapi("TaskEdit");
+
+const Source = z
+  .enum(["developer", "heard", "session"])
+  .openapi("Source", { description: "`heard` was said to a session, whose quote holds the words" });
+const Decision = z
+  .object({
+    id: Count,
+    task: z.string(),
+    what: z.string(),
+    why: z.string(),
+    source: Source,
+    quote: z.string().optional(),
+    replaces: Count.optional(),
+  })
+  .openapi("Decision");
+
+const asked = {
+  words: z.string(),
+  options: z.array(z.string()),
+  recommended: Count.optional().openapi({ description: "Which of `options`, from 0" }),
+  kind: z
+    .enum(["direction", "approval"])
+    .openapi({ description: "`approval` is for what spends money or can't be undone" }),
+};
+const Question = z
+  .object({ id: Count, task: z.string(), ...asked, decision: Count.optional() })
+  .openapi("Question");
+export const Questions = z.object({ questions: z.array(Question) }).openapi("Questions");
+export const QuestionId = z.coerce.number().int().positive();
+export const AnswerInput = z
+  .object({
+    what: text,
+    standing: Count.optional().openapi({
+      description: "The decision that already answers the question on the screen, if any",
+    }),
+  })
+  .openapi("AnswerInput");
+export const Answered = z.object({ decision: Count }).openapi("Answered");
+
+const Written = z.object({ title: z.string(), words: z.string() }).openapi("Written");
+const event = <Kind extends string, Detail extends z.ZodRawShape>(kind: Kind, detail: Detail) =>
+  z
+    .object({
+      kind: z.literal(kind),
+      seq: Count,
+      at: Moment,
+      writer: z
+        .string()
+        .openapi({ description: "`developer`, or a session's id after `session:`" }),
+      task: z.string().optional(),
+      detail: z.object(detail),
+    })
+    .openapi(`${kind[0]?.toUpperCase()}${kind.slice(1)}Event`);
+const Event = z
+  .discriminatedUnion("kind", [
+    event("projectAdded", { id: z.string(), name: z.string() }),
+    event("taskAdded", {
+      ...Written.shape,
+      state: TaskState,
+      parent: z.string().optional(),
+      quote: z.string().optional(),
+    }),
+    event("taskEdited", { before: Written, after: Written }),
+    event("stateChanged", { before: TaskState, after: TaskState, quote: z.string().optional() }),
+    event("claimed", { claim: Count, branch: z.string(), touches: z.array(z.string()) }),
+    event("claimEnded", { claim: Count, why: z.string() }),
+    event("noted", { note: z.string() }),
+    event("asked", { question: Count, ...asked }),
+    event("decided", {
+      decision: Count,
+      what: z.string(),
+      why: z.string(),
+      source: Source,
+      quote: z.string().optional(),
+      question: Count.optional(),
+      replaces: Count.optional(),
+    }),
+  ])
+  .openapi("Event");
+export const TaskReading = z
+  .object({
+    task: Task,
+    holder: Holder.optional(),
+    decisions: z.array(Decision).openapi({ description: "Those that stand" }),
+    questions: z.array(Question),
+    history: z.array(Event),
+  })
+  .openapi("TaskReading");
+export const HistoryPart = z.object({
+  after: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .default(0)
+    .openapi({
+      type: "integer",
+      minimum: 0,
+      default: 0,
+      description: "The last `seq` read before",
+    }),
+});
+export const History = z
+  .object({ events: z.array(Event), isComplete: z.boolean() })
+  .openapi("History", { description: "Up to 1000 events. Ask again after the last for the rest" });

@@ -7,7 +7,8 @@
     "test": "vitest run",
     "check": "oxfmt --check && pnpm types && tsc --noEmit && oxlint --type-aware --deny-warnings",
     "format": "oxfmt",
-    "types": "cf workers types"
+    "types": "cf workers types",
+    "openapi": "vitest run test/openapi.test.ts --update"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
@@ -29,7 +30,9 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
+    "@hono/zod-openapi": "1.6.5",
     "@modelcontextprotocol/server": "2.6.0",
+    "hono": "5.0.5",
     "zod": "4.6.7"
   }
 }

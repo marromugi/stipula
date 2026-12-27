@@ -3,5 +3,6 @@
   "printWidth": 100,
   "objectWrap": "collapse",
   "embeddedLanguageFormatting": "off",
-  "sortPackageJson": false
+  "sortPackageJson": false,
+  "ignorePatterns": ["openapi.json"]
 }
