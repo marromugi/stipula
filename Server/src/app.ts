@@ -25,8 +25,11 @@ import {
   TaskId,
   TaskInput,
   TaskReading,
+  WaitAdded,
+  WaitId,
+  WaitInput,
 } from "./contract";
-import type { Ledger } from "./ledger";
+import type { TaskStore } from "./store";
 import { isSession, personFromApple, sessionToken } from "./signin";
 
 const LARGEST_BODY = 256 * 1024;
@@ -42,7 +45,7 @@ type Present<Value> = Value extends null
     : Value extends object
       ? { [Name in keyof Value]: Present<Value[Name]> }
       : Value;
-/** What the ledger holds as null is left out of what the app reads. */
+/** What the store holds as null is left out of what the app reads. */
 const present = <Value>(value: Value) =>
   JSON.parse(
     JSON.stringify(value, (_, inner: unknown) => (inner === null ? undefined : inner)),
@@ -72,7 +75,7 @@ const security = [{ session: [] }];
 
 /** What the developer does, from the iPhone. */
 export function appFor(
-  ledger: DurableObjectStub<Ledger>,
+  store: DurableObjectStub<TaskStore>,
   {
     APPLE_CLIENT_ID,
     DEVELOPER_APPLE_ID,
@@ -153,7 +156,7 @@ export function appFor(
       security,
       responses: { 200: json("In the order they were added", Projects), ...always },
     }),
-    async (c) => c.json({ projects: await ledger.listProjects() }, 200),
+    async (c) => c.json({ projects: await store.listProjects() }, 200),
   );
   app.openapi(
     createRoute({
@@ -166,7 +169,7 @@ export function appFor(
     }),
     async (c) => {
       const { id, name } = c.req.valid("json");
-      const added = await ledger.addProject(id, name);
+      const added = await store.addProject(id, name);
       return added.ok ? c.body(null, 204) : c.json(problem(added.why), 409);
     },
   );
@@ -180,10 +183,16 @@ export function appFor(
       responses: { 200: json("The open tasks, oldest first", OpenTasks), ...always },
     }),
     async (c) => {
-      const tasks = await ledger.listTasks(c.req.valid("query").project);
+      const tasks = await store.listTasks(c.req.valid("query").project);
       return c.json(
         {
-          tasks: present(tasks).map(({ holder, isAsked, ...task }) => ({ task, holder, isAsked })),
+          tasks: present(tasks).map(({ holder, isAsked, waits, isStartable, ...task }) => ({
+            task,
+            holder,
+            isAsked,
+            waits,
+            isStartable,
+          })),
         },
         200,
       );
@@ -199,11 +208,13 @@ export function appFor(
       responses: {
         201: json("Ready to be started", TaskAdded),
         ...always,
-        404: problemResponse("No such project, or no such parent in it"),
+        404: problemResponse(
+          "No such project, no such parent in it, or a task to wait for that doesn't exist or was dropped",
+        ),
       },
     }),
     async (c) => {
-      const added = await ledger.addTask(c.req.valid("json"));
+      const added = await store.addTask(c.req.valid("json"));
       return added.ok ? c.json({ task: added.task }, 201) : c.json(problem("notFound"), 404);
     },
   );
@@ -217,7 +228,7 @@ export function appFor(
       responses: { 200: json("All there is on a task", TaskReading), ...always, ...notFound },
     }),
     async (c) => {
-      const reading = await ledger.readTask(c.req.valid("param").task);
+      const reading = await store.readTask(c.req.valid("param").task);
       return reading ? c.json(present(reading), 200) : c.json(problem("notFound"), 404);
     },
   );
@@ -237,7 +248,7 @@ export function appFor(
     }),
     async (c) => {
       const { version, ...words } = c.req.valid("json");
-      const edited = await ledger.editTask(c.req.valid("param").task, version, words);
+      const edited = await store.editTask(c.req.valid("param").task, version, words);
       return edited.ok ? c.body(null, 204) : refuse(c, edited.why);
     },
   );
@@ -256,7 +267,7 @@ export function appFor(
       },
     }),
     async (c) => {
-      const accepted = await ledger.acceptTask(c.req.valid("param").task);
+      const accepted = await store.acceptTask(c.req.valid("param").task);
       return accepted.ok ? c.body(null, 204) : refuse(c, accepted.why);
     },
   );
@@ -271,7 +282,7 @@ export function appFor(
       responses: { 204: done, ...always, ...notFound, ...conflict("`over`: it has ended") },
     }),
     async (c) => {
-      const dropped = await ledger.dropTask(c.req.valid("param").task);
+      const dropped = await store.dropTask(c.req.valid("param").task);
       return dropped.ok ? c.body(null, 204) : refuse(c, dropped.why);
     },
   );
@@ -286,8 +297,45 @@ export function appFor(
       responses: { 204: done, ...always, ...conflict("`notHeld`: no session is on it") },
     }),
     async (c) => {
-      const released = await ledger.releaseTask(c.req.valid("param").task);
+      const released = await store.releaseTask(c.req.valid("param").task);
       return released.ok ? c.body(null, 204) : c.json(problem(released.why), 409);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/v1/tasks/{task}/waits",
+      operationId: "addWait",
+      description: "The task can't start or be done until the other is.",
+      security,
+      request: { ...onTask, ...body(WaitInput) },
+      responses: {
+        201: json("It waits", WaitAdded),
+        ...always,
+        ...notFound,
+        ...conflict(
+          "`over`: this task has ended. `overAlready`: the other has. `circular`: the other waits for this one",
+        ),
+      },
+    }),
+    async (c) => {
+      const { onTask: other, why } = c.req.valid("json");
+      const added = await store.addWait(c.req.valid("param").task, { task: other }, why ?? "");
+      return added.ok ? c.json({ wait: added.wait }, 201) : refuse(c, added.why);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/v1/waits/{wait}",
+      operationId: "removeWait",
+      security,
+      request: { params: z.object({ wait: WaitId }) },
+      responses: { 204: done, ...always, ...notFound },
+    }),
+    async (c) => {
+      const removed = await store.removeWait(c.req.valid("param").wait);
+      return removed.ok ? c.body(null, 204) : c.json(problem(removed.why), 404);
     },
   );
   app.openapi(
@@ -298,7 +346,7 @@ export function appFor(
       security,
       responses: { 200: json("Those that wait for an answer, oldest first", Questions), ...always },
     }),
-    async (c) => c.json({ questions: present(await ledger.openQuestions()) }, 200),
+    async (c) => c.json({ questions: present(await store.openQuestions()) }, 200),
   );
   app.openapi(
     createRoute({
@@ -316,7 +364,7 @@ export function appFor(
     }),
     async (c) => {
       const { what, standing } = c.req.valid("json");
-      const answered = await ledger.answer(c.req.valid("param").question, what, standing);
+      const answered = await store.answer(c.req.valid("param").question, what, standing);
       if (answered.ok) return c.json({ decision: answered.decision }, 200);
       return refuse(c, answered.why);
     },
@@ -331,7 +379,7 @@ export function appFor(
       responses: { 200: json("All that happened, in order", History), ...always },
     }),
     async (c) => {
-      const events = await ledger.history(c.req.valid("query").after, MOST_EVENTS + 1);
+      const events = await store.history(c.req.valid("query").after, MOST_EVENTS + 1);
       return c.json(
         { events: present(events.slice(0, MOST_EVENTS)), isComplete: events.length <= MOST_EVENTS },
         200,

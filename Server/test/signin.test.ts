@@ -39,7 +39,7 @@ let count = 0;
 let app: ReturnType<typeof appFor>;
 let apple: CryptoKeyPair;
 beforeEach(async () => {
-  app = appFor(exports.Ledger.getByName(`signin-${count++}`), env);
+  app = appFor(exports.TaskStore.getByName(`signin-${count++}`), env);
   const made = await pair();
   if (!("privateKey" in made)) throw new Error("not a pair");
   apple = made;
@@ -109,7 +109,7 @@ it("lets nobody in while the developer is not set", async () => {
     { ...env, DEVELOPER_APPLE_ID: "not set yet" },
     missing,
   ]) {
-    app = appFor(exports.Ledger.getByName("unset"), unset as Env);
+    app = appFor(exports.TaskStore.getByName("unset"), unset as Env);
     expect((await signIn(await vouched())).status).toBe(403);
   }
 });
@@ -139,7 +139,7 @@ it("fails, and says nobody signed in, when Apple can't be asked", async () => {
   expect(JSON.stringify(log.mock.calls)).not.toContain(token);
 });
 
-it("is what answers from outside, with one ledger whatever the address", async () => {
+it("is what answers from outside, with one store whatever the address", async () => {
   const ask = (path: string, init?: RequestInit) => exports.default.fetch(`https://${path}`, init);
   expect((await ask("example.com/v1/projects")).status).toBe(401);
   expect((await ask("example.com/openapi.json")).status).toBe(200);
@@ -152,5 +152,5 @@ it("is what answers from outside, with one ledger whatever the address", async (
   expect(await (await ask("example.org/v1/projects", { headers })).json()).toEqual({
     projects: [project],
   });
-  expect(await exports.Ledger.getByName("mine").listProjects()).toEqual([project]);
+  expect(await exports.TaskStore.getByName("mine").listProjects()).toEqual([project]);
 });

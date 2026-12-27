@@ -12,6 +12,14 @@ export type Task = {
   version: number;
   state: TaskState;
 };
+type TaskInput = {
+  project: string;
+  parent?: string;
+  title: string;
+  words: string;
+  /** Tasks that have to end first. */
+  waitsFor?: string[];
+};
 export type Session = { id: string; place: string; url?: string };
 export type Holder = {
   claim: number;
@@ -19,10 +27,24 @@ export type Holder = {
   session: string;
   place: string;
   url: string | null;
-  branch: string;
+  branch: string | null;
   touches: string[];
   lastSeen: number;
 };
+/** What a task can't go on without: the end of another task, or a moment. A question without an answer holds it up as well. */
+export type WaitOn = { task: string } | { until: number };
+export type Wait = {
+  id: number;
+  task: string;
+  onTask: string | null;
+  until: number | null;
+  why: string;
+  writer: string;
+  /** The task it is on was dropped, so nothing will end it: someone has to say whether it is still needed. */
+  isBroken: boolean;
+};
+/** Where a session works, as far as it knows. What it leaves out stays as it was. */
+export type Place = { branch?: string; touches?: string[] };
 /** `heard` is the developer's answer as a session heard it in conversation, kept with their words. */
 export type Source = { by: "developer" } | { by: "session" } | { by: "heard"; quote: string };
 /** What a new decision answers or overturns. A question's answer is overturned through either. */
@@ -51,7 +73,12 @@ type Happening =
   | { kind: "taskAdded"; detail: Written & { state: TaskState; parent?: string; quote?: string } }
   | { kind: "taskEdited"; detail: { before: Written; after: Written } }
   | { kind: "stateChanged"; detail: { before: TaskState; after: TaskState; quote?: string } }
-  | { kind: "claimed"; detail: { claim: number; branch: string; touches: string[] } }
+  | { kind: "claimed"; detail: { claim: number; branch?: string; touches: string[] } }
+  | { kind: "moved"; detail: { claim: number; branch?: string; touches: string[] } }
+  | { kind: "overlapped"; detail: { with: string; touches: string[] } }
+  | { kind: "waitAdded"; detail: { wait: number; onTask?: string; until?: number; why: string } }
+  | { kind: "targetEnded"; detail: { wait: number; onTask: string; how: "done" | "dropped" } }
+  | { kind: "waitRemoved"; detail: { wait: number; why: string } }
   | { kind: "claimEnded"; detail: { claim: number; why: string } }
   | { kind: "noted"; detail: { note: string } }
   | { kind: "asked"; detail: Ask & { question: number } }
@@ -83,26 +110,34 @@ type Held<What, Why extends string = never> =
   | ((Yes<What> | No<Why>) & { unread: Event[] })
   | (No<"ended"> & { holder?: Holder })
   | No<"notFound">;
-type Claim = { id: number; task: string; session: string; readTo: number; endedAt: number | null };
+type WaitRefused = "notFound" | "overAlready" | "circular";
+type Claim = {
+  id: number;
+  task: string;
+  session: string;
+  branch: string | null;
+  touches: string;
+  readTo: number;
+  endedAt: number | null;
+};
+type Started = { claim: number; task: Task; overlaps: Holder[]; unread: Event[] };
 
 const DEVELOPER = "developer";
 const isOver = ({ state }: Task) => state === "done" || state === "dropped";
+const isWithin = (path: string, folder: string) => asFolder(path).startsWith(asFolder(folder));
 /** Whether one of two paths is the other, or holds it. */
-const meets = (one: string, other: string) => {
-  const a = asFolder(one);
-  const b = asFolder(other);
-  return a.startsWith(b) || b.startsWith(a);
-};
+const meets = (one: string, other: string) => isWithin(one, other) || isWithin(other, one);
 const asFolder = (path: string) =>
   path
     .split("/")
     .filter((part) => part !== "" && part !== ".")
     .map((part) => `${part}/`)
     .join("");
+const touchesOf = ({ touches }: Pick<Claim, "touches">) => JSON.parse(touches) as string[];
 const writerOf = (session: string) => `session:${session}`;
 
 /** The one place where tasks, who is on them, what was decided, and everything that happened are kept. */
-export class Ledger extends DurableObject {
+export class TaskStore extends DurableObject {
   private readonly sql = this.ctx.storage.sql;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -127,7 +162,7 @@ export class Ledger extends DurableObject {
       return { ok: true };
     });
   }
-  addTask(input: { project: string; parent?: string; title: string; words: string }) {
+  addTask(input: TaskInput) {
     return this.write(() => this.newTask(DEVELOPER, "ready", input));
   }
   /** `version` is the one the developer was looking at, so that a change made since is not lost. */
@@ -183,6 +218,22 @@ export class Ledger extends DurableObject {
       this.endClaim(DEVELOPER, id, "released by the developer") ? { ok: true } : no("notHeld"),
     );
   }
+  addWait(task: string, on: WaitOn, why: string): Yes<{ wait: number }> | No<WaitRefused | "over"> {
+    return this.write(() => {
+      const waiting = this.task(task);
+      if (!waiting) return no("notFound");
+      if (isOver(waiting)) return no("over");
+      return this.newWait(DEVELOPER, task, on, why);
+    });
+  }
+  removeWait(wait: number): Yes | No<"notFound"> {
+    return this.write(() => {
+      const found = this.waitsWhere("waits.id = ?", wait)[0];
+      if (!found) return no("notFound");
+      this.endWait(DEVELOPER, found, "removed by the developer");
+      return { ok: true };
+    });
+  }
   /** `standing` is the decision the developer saw on the question, if any, so that an answer given since is not replaced unseen. */
   answer(
     question: number,
@@ -210,39 +261,38 @@ export class Ledger extends DurableObject {
   // What a session does.
 
   /** With the developer's words, it is what they asked for; without them, it waits for their yes, unless it is part of a task they accepted. */
-  proposeTask(
-    session: string,
-    {
-      quote,
-      ...input
-    }: { project: string; parent?: string; title: string; words: string; quote?: string },
-  ) {
+  proposeTask(session: string, { quote, ...input }: TaskInput & { quote?: string }) {
     return this.write(() => {
       const parent = input.parent === undefined ? undefined : this.task(input.parent);
       const isWanted = quote !== undefined || parent?.state === "ready";
       return this.newTask(writerOf(session), isWanted ? "ready" : "proposed", input, quote);
     });
   }
+  /** Finds the oldest task that can start and takes it at once, so that sessions that ask together get different ones. */
+  nextTask(session: Session, project?: string): Yes<Started> | No<"nothing"> {
+    return this.write(() => {
+      this.meet(session);
+      const next = this.listTasks(project).find(({ isStartable }) => isStartable);
+      const task = next && this.task(next.id);
+      return task ? this.start(session, task, {}) : no("nothing");
+    });
+  }
   /**
    * `takeOver` names the claim that is not coming back, so that whoever took it over since stays, and says why.
-   * All that others did on the task is unread to begin with, as nobody knows what the holder before had read.
+   * What it doesn't say of where it works is as it was for the one before.
+   * A task with an open question or a broken wait can be taken by name, as someone has to write down what they heard or find another way.
    */
   claimTask(
     session: Session,
     {
       task: id,
-      branch,
-      touches,
       takeOver,
-    }: {
-      task: string;
-      branch: string;
-      touches: string[];
-      takeOver?: { claim: number; why: string };
-    },
+      ...place
+    }: Place & { task: string; takeOver?: { claim: number; why: string } },
   ):
-    | Yes<{ claim: number; task: Task; overlaps: Holder[]; unread: Event[] }>
+    | Yes<Started>
     | No<"notFound" | "notReady">
+    | (No<"waiting"> & { waits: Wait[] })
     | (No<"taken"> & { holder: Holder }) {
     return this.write(() => {
       this.meet(session);
@@ -251,28 +301,66 @@ export class Ledger extends DurableObject {
       if (task.state !== "ready") return no("notReady");
       const holder = this.holder(id);
       if (holder && holder.claim !== takeOver?.claim) return { ...no("taken"), holder };
-      const writer = writerOf(session.id);
-      if (holder && takeOver) this.endClaim(writer, id, takeOver.why);
-      const overlaps = this.holders(task.project).flatMap(({ touches: theirs, ...other }) => {
-        const both = theirs.filter((path) => touches.some((mine) => meets(path, mine)));
-        return both.length > 0 ? [{ ...other, touches: both }] : [];
-      });
-      const claim = this.insert(
-        "INSERT INTO claims (task, session, branch, touches) VALUES (?, ?, ?, ?)",
-        id,
-        session.id,
-        branch,
-        JSON.stringify(touches),
-      );
-      this.record(writer, id, { kind: "claimed", detail: { claim, branch, touches } });
-      const unread = this.unreadOf({ task: id, session: session.id, readTo: 0 });
-      return { ok: true, claim, task, overlaps, unread };
+      if (holder && takeOver) {
+        this.endClaim(writerOf(session.id), id, takeOver.why);
+        const { branch = holder.branch ?? undefined, touches = holder.touches } = place;
+        return this.start(session, task, { branch, touches });
+      }
+      const waits = this.waitsOf(id);
+      if (waits.some(({ isBroken }) => !isBroken)) return { ...no("waiting"), waits };
+      return this.start(session, task, place);
     });
   }
-  checkIn(claim: number, readTo?: number, note?: string): Held<unknown> {
-    return this.hold(claim, readTo, ({ task, session }) => {
+  /** `overlaps` comes when it says where it works. */
+  checkIn(
+    claim: number,
+    readTo?: number,
+    { note, ...place }: Place & { note?: string } = {},
+  ): Held<{ overlaps?: Holder[] }> {
+    return this.hold(claim, readTo, (held): Yes<{ overlaps?: Holder[] }> => {
+      const { id, task, session } = held;
       if (note !== undefined)
         this.record(writerOf(session), task, { kind: "noted", detail: { note } });
+      if (place.branch === undefined && place.touches === undefined) return { ok: true };
+      const branch = place.branch ?? held.branch ?? undefined;
+      const touches = place.touches ?? touchesOf(held);
+      this.sql.exec(
+        "UPDATE claims SET branch = ?, touches = ? WHERE id = ?",
+        branch ?? null,
+        JSON.stringify(touches),
+        id,
+      );
+      this.record(writerOf(session), task, {
+        kind: "moved",
+        detail: { claim: id, branch, touches },
+      });
+      return { ok: true, overlaps: this.meetOthers(session, task, touches, touchesOf(held)) };
+    });
+  }
+  /** What a session finds it needs first. It can stay on the task meanwhile, or let go of it. */
+  waitFor(
+    claim: number,
+    on: WaitOn,
+    why: string,
+    readTo?: number,
+  ): Held<{ wait: number }, WaitRefused> {
+    return this.hold(claim, readTo, ({ task, session }) =>
+      this.newWait(writerOf(session), task, on, why),
+    );
+  }
+  stopWaiting(
+    claim: number,
+    wait: number,
+    why: string,
+    readTo?: number,
+  ): Held<unknown, "notOfThisTask" | "overAlready" | "developersToRemove"> {
+    return this.hold(claim, readTo, ({ task, session }) => {
+      const written = this.first<{ task: string }>("SELECT task FROM waits WHERE id = ?", wait);
+      if (written?.task !== task) return no("notOfThisTask");
+      const found = this.waitsWhere("waits.id = ?", wait)[0];
+      if (!found) return no("overAlready");
+      if (found.writer === DEVELOPER) return no("developersToRemove");
+      this.endWait(writerOf(session), found, why);
       return { ok: true };
     });
   }
@@ -322,20 +410,20 @@ export class Ledger extends DurableObject {
       return { ok: true, decision: this.newDecision(writerOf(session), task, decision) };
     });
   }
-  /** Not done while anything is unread or unanswered: the work may not be what is wanted any more. */
+  /** Not done while anything is unread, unanswered or waited for: the work may not be what is wanted any more. */
   endTask(
     claim: number,
     outcome: "done" | "released",
     summary: string,
     readTo?: number,
-  ): Held<unknown, "unread" | "unanswered"> {
+  ): Held<unknown, "unread" | "unanswered" | "waiting"> {
     return this.hold(claim, readTo, (held) => {
       const task = this.task(held.task);
       if (!task) throw new Error(`Claim ${claim} is on ${held.task}, which was never written`);
       if (outcome === "done") {
         if (this.unreadOf(held).length > 0) return no("unread");
-        if (this.first("SELECT 1 FROM questions WHERE task = ? AND decision IS NULL", task.id))
-          return no("unanswered");
+        if (this.isAsked(task.id)) return no("unanswered");
+        if (this.waitsOf(task.id).length > 0) return no("waiting");
       }
       this.endClaim(writerOf(held.session), task.id, summary);
       if (outcome === "done") this.setState(writerOf(held.session), task, "done");
@@ -355,13 +443,23 @@ export class Ledger extends DurableObject {
   listProjects(): Project[] {
     return this.all<Project>("SELECT id, name FROM projects ORDER BY rowid");
   }
-  listTasks(project?: string): (Task & { holder?: Holder; isAsked: boolean })[] {
+  /** `isStartable` is worked out each time and never kept, so that it can't be out of date. */
+  listTasks(
+    project?: string,
+  ): (Task & { holder?: Holder; isAsked: boolean; waits: Wait[]; isStartable: boolean })[] {
     const holders = new Map(this.holders().map((holder) => [holder.task, holder]));
     const asked = new Set(this.openQuestions().map(({ task }) => task));
+    const waits = Map.groupBy(this.waitsWhere("true"), ({ task }) => task);
     return this.all<Task>(
       "SELECT * FROM tasks WHERE state IN ('proposed', 'ready') AND project = coalesce(?, project) ORDER BY rowid",
       project ?? null,
-    ).map((task) => ({ ...task, holder: holders.get(task.id), isAsked: asked.has(task.id) }));
+    ).map((task) => {
+      const holder = holders.get(task.id);
+      const isAsked = asked.has(task.id);
+      const open = waits.get(task.id) ?? [];
+      const isStartable = task.state === "ready" && !holder && !isAsked && open.length === 0;
+      return { ...task, holder, isAsked, waits: open, isStartable };
+    });
   }
   readTask(id: string) {
     const task = this.task(id);
@@ -369,6 +467,7 @@ export class Ledger extends DurableObject {
       task && {
         task,
         holder: this.holder(id),
+        waits: this.waitsOf(id),
         decisions: this.all<Decision>(
           "SELECT * FROM decisions WHERE task = ?1 AND id NOT IN (SELECT replaces FROM decisions WHERE replaces IS NOT NULL) ORDER BY id",
           id,
@@ -457,6 +556,102 @@ export class Ledger extends DurableObject {
   private claim = (id: number) => this.first<Claim>("SELECT * FROM claims WHERE id = ?", id);
   private question = (id: number) => this.questionsWhere("id = ?", id)[0];
 
+  private waitsOf = (task: string) => this.waitsWhere("waits.task = ?", task);
+  private isAsked = (task: string) =>
+    this.first("SELECT 1 FROM questions WHERE task = ? AND decision IS NULL", task) !== undefined;
+
+  /** Those that still hold their task up. */
+  private waitsWhere(where: string, ...values: SqlStorageValue[]): Wait[] {
+    type Row = Omit<Wait, "isBroken"> & { isBroken: number };
+    return this.all<Row>(
+      `SELECT waits.*, coalesce(state = 'dropped', 0) AS isBroken
+       FROM waits LEFT JOIN tasks ON tasks.id = onTask
+       WHERE ${where} AND coalesce(state <> 'done', until > ${Date.now()}) ORDER BY waits.id`,
+      ...values,
+    ).map((wait) => ({ ...wait, isBroken: wait.isBroken === 1 }));
+  }
+  private newWait(
+    writer: string,
+    task: string,
+    on: WaitOn,
+    why: string,
+  ): Yes<{ wait: number }> | No<WaitRefused> {
+    if ("task" in on) {
+      const other = this.task(on.task);
+      if (!other) return no("notFound");
+      if (isOver(other)) return no("overAlready");
+      if (this.needs(on.task, task)) return no("circular");
+    } else if (on.until <= Date.now()) return no("overAlready");
+    const onTask = "task" in on ? on.task : undefined;
+    const until = "until" in on ? on.until : undefined;
+    const wait = this.insert(
+      "INSERT INTO waits (task, onTask, until, why, writer) VALUES (?, ?, ?, ?, ?)",
+      task,
+      onTask ?? null,
+      until ?? null,
+      why,
+      writer,
+    );
+    this.record(writer, task, { kind: "waitAdded", detail: { wait, onTask, until, why } });
+    return { ok: true, wait };
+  }
+  private endWait(writer: string, { id, task }: Wait, why: string): void {
+    this.sql.exec("DELETE FROM waits WHERE id = ?", id);
+    this.record(writer, task, { kind: "waitRemoved", detail: { wait: id, why } });
+  }
+  /** Whether `task` is `other`, or waits for it through however many. */
+  private needs(task: string, other: string): boolean {
+    return (
+      this.first(
+        `WITH RECURSIVE needed (id) AS (
+           SELECT ? UNION SELECT onTask FROM needed JOIN tasks ON tasks.id = needed.id JOIN waits ON waits.task = needed.id
+           WHERE onTask IS NOT NULL AND state IN ('proposed', 'ready')
+         ) SELECT 1 FROM needed WHERE id = ?`,
+        task,
+        other,
+      ) !== undefined
+    );
+  }
+
+  /** All that others did on the task is unread to begin with, as nobody knows what the holder before had read. */
+  private start(session: Session, task: Task, { branch, touches = [] }: Place): Yes<Started> {
+    const claim = this.insert(
+      "INSERT INTO claims (task, session, branch, touches) VALUES (?, ?, ?, ?)",
+      task.id,
+      session.id,
+      branch ?? null,
+      JSON.stringify(touches),
+    );
+    this.record(writerOf(session.id), task.id, {
+      kind: "claimed",
+      detail: { claim, branch, touches },
+    });
+    const overlaps = this.meetOthers(session.id, task.id, touches);
+    const unread = this.unreadOf({ task: task.id, session: session.id, readTo: 0 });
+    return { ok: true, claim, task, overlaps, unread };
+  }
+  /** Who else in the project is at work on the same paths. They are told as well, of each path that is new to them. */
+  private meetOthers(
+    session: string,
+    id: string,
+    touches: string[],
+    before: string[] = [],
+  ): Holder[] {
+    const news = touches.filter((path) => !before.some((known) => isWithin(path, known)));
+    return this.holders(this.task(id)?.project)
+      .filter((other) => other.session !== session)
+      .flatMap(({ touches: theirs, ...other }) => {
+        const shared = theirs.filter((path) => touches.some((mine) => meets(path, mine)));
+        if (shared.length === 0) return [];
+        const told = news.filter((path) => theirs.some((one) => meets(path, one)));
+        if (told.length > 0)
+          this.record(writerOf(session), other.task, {
+            kind: "overlapped",
+            detail: { with: id, touches: told },
+          });
+        return [{ ...other, touches: shared }];
+      });
+  }
   private holders(project?: string): Holder[] {
     return this.all<Omit<Holder, "touches"> & { touches: string }>(
       `SELECT claims.id AS claim, task, session, place, url, branch, touches, lastSeen
@@ -481,14 +676,11 @@ export class Ledger extends DurableObject {
   private newTask(
     writer: string,
     state: "proposed" | "ready",
-    {
-      project,
-      parent,
-      title,
-      words,
-    }: { project: string; parent?: string; title: string; words: string },
+    { project, parent, title, words, waitsFor = [] }: TaskInput,
     quote?: string,
-  ): Yes<{ task: string; state: TaskState }> | No<"noSuchProject" | "noSuchParent"> {
+  ): Yes<{ task: string; state: TaskState }> | No<"noSuchProject" | "noSuchParent" | "noSuchTask"> {
+    if (waitsFor.some((other) => (this.task(other)?.state ?? "dropped") === "dropped"))
+      return no("noSuchTask");
     if (parent !== undefined && this.task(parent)?.project !== project) return no("noSuchParent");
     const numbered = this.first<{ lastNumber: number }>(
       "UPDATE projects SET lastNumber = lastNumber + 1 WHERE id = ? RETURNING lastNumber",
@@ -506,6 +698,8 @@ export class Ledger extends DurableObject {
       state,
     );
     this.record(writer, id, { kind: "taskAdded", detail: { parent, title, words, state, quote } });
+    // One that is done already holds nothing up.
+    for (const other of new Set(waitsFor)) this.newWait(writer, id, { task: other }, "");
     return { ok: true, task: id, state };
   }
   private setState(writer: string, { id, state }: Task, next: TaskState, quote?: string): void {
@@ -514,6 +708,13 @@ export class Ledger extends DurableObject {
       kind: "stateChanged",
       detail: { before: state, after: next, quote },
     });
+    if (next !== "done" && next !== "dropped") return;
+    const waiting = this.all<{ wait: number; task: string }>(
+      "SELECT waits.id AS wait, task FROM waits JOIN tasks ON tasks.id = task WHERE onTask = ? AND state IN ('proposed', 'ready') ORDER BY waits.id",
+      id,
+    );
+    for (const { wait, task } of waiting)
+      this.record(writer, task, { kind: "targetEnded", detail: { wait, onTask: id, how: next } });
   }
   private newDecision(
     writer: string,
