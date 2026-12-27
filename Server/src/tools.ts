@@ -6,7 +6,7 @@ const INSTRUCTIONS = `Stipula keeps the developer's tasks, and what was decided 
 
 1. Take a task before you change anything: next_task gives you the oldest that can start, claim_task one you were told to do. If another session holds it, leave it alone.
 2. Every answer to a call with your claim has "unread": what others changed on the task, in order. Follow it, then pass the highest "seq" you have read as "seen" in your next call. Until then it comes again.
-3. Call check_in before you start, with the paths you expect to change, before you open a pull request, and before you merge. overlaps, and an "overlapped" in unread, are sessions at work on the same paths: read their tasks before you change those.
+3. Call check_in before you start, with the paths you expect to change, before you open a pull request, and before you merge. overlaps, and an "overlapped" in unread, whose paths are the other session's, are sessions at work on the same paths: read their tasks before you change those.
 4. When something has to be done first, write it with propose_task, with your task as its parent so that it can start at once, or find its task, and call wait_for. Then stay if it is soon over, or let go with end_task and take another with next_task. A task can start again by itself once all it waits for is done. "targetEnded" in unread says that a task you wait for ended; "dropped" there means that it will never be done, so find another way and call stop_waiting. Nothing tells you when a moment has come: look at the time.
 5. Write what you decide with record_decision. What only the developer can decide goes to ask: anything that spends money or can't be undone has the kind "approval".
 6. Before you wait for anything, push your work and say in check_in how far it got: another session may carry on from there.
@@ -118,7 +118,7 @@ function toolsFor(store: DurableObjectStub<TaskStore>): McpServer {
     {
       ...writes,
       description:
-        "Take the task you were told to do, so that no other session works on it. One that waits for work still to be done can't be taken.",
+        "Take the task you were told to do, so that no other session works on it. One that waits for work still to be done can't be taken, except over from a session that is gone.",
       inputSchema: z.strictObject({
         session,
         task: line,

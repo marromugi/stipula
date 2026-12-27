@@ -211,7 +211,10 @@ const Event = z
     event("stateChanged", { before: TaskState, after: TaskState, quote: z.string().optional() }),
     event("claimed", { claim: Count, branch: z.string().optional(), touches: z.array(z.string()) }),
     event("moved", { claim: Count, branch: z.string().optional(), touches: z.array(z.string()) }),
-    event("overlapped", { with: z.string(), touches: z.array(z.string()) }),
+    event("overlapped", {
+      with: z.string().openapi({ description: "The task of the session that came" }),
+      touches: z.array(z.string()).openapi({ description: "Its paths" }),
+    }),
     event("waitAdded", {
       wait: Count,
       onTask: z.string().optional(),

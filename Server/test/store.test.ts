@@ -427,6 +427,12 @@ describe("what can start", () => {
     expect((await store.listTasks()).map(({ id }) => id)).toEqual([one, two, three]);
   });
 
+  it("is in a circle through a task that is only proposed", async () => {
+    const task = await addTask();
+    await store.proposeTask("first", { ...input, waitsFor: [task] });
+    expect(await store.addWait(task, { task: "app-2" }, "")).toMatchObject({ why: "circular" });
+  });
+
   it("is not in a circle through a task that was dropped", async () => {
     const [one, two, three] = [await addTask(), await addTask(), await addTask()];
     await store.addWait(one, { task: two }, "");
@@ -486,8 +492,13 @@ describe("where a session works", () => {
     );
     expect(await store.unread(early)).toMatchObject({ unread: [told] });
     await store.checkIn(late, undefined, { touches: ["src/list/a", "src/list/b", "docs/a.md"] });
+    await store.checkIn(late, undefined, { touches: ["src/list", "docs/a.md"] });
+    const wider = { with: two, touches: ["src/list"] };
+    await store.checkIn(late, undefined, { touches: ["src/list/a", "src/list/b", "docs/a.md"] });
     const more = { with: two, touches: ["src/list/b", "docs/a.md"] };
-    expect(await store.unread(early)).toMatchObject({ unread: [told, { detail: more }] });
+    expect(await store.unread(early)).toMatchObject({
+      unread: [told, { detail: more }, { detail: wider }],
+    });
     expect((await store.readTask(two))?.holder).toMatchObject({
       branch: "b",
       touches: ["src/list/a", "src/list/b", "docs/a.md"],

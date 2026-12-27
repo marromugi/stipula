@@ -919,13 +919,15 @@
             "type": "object",
             "properties": {
               "with": {
-                "type": "string"
+                "type": "string",
+                "description": "The task of the session that came"
               },
               "touches": {
                 "type": "array",
                 "items": {
                   "type": "string"
-                }
+                },
+                "description": "Its paths"
               }
             },
             "required": [
