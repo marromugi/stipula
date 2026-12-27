@@ -18,4 +18,4 @@ scripts/check-public
 
 ## いまの状態
 
-`Server/src/ledger.ts` が台帳。まだ外からは呼べない。
+`Server/src/ledger.ts` が台帳、`Server/src/tools.ts` がエージェントの使う MCP の道具。サインインがまだないので、外からは呼べない。
