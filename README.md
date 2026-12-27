@@ -14,8 +14,18 @@
 
 ```sh
 scripts/check-public
+scripts/test-deploy
 (cd Server && pnpm install && pnpm check && pnpm test)
 ```
+
+## 置き方
+
+`main` に入ると、`.github/workflows/deploy.yml` が検査して `scripts/deploy` で Cloudflare に置く。リポジトリの secret は次の 2 つ。
+
+- `CLOUDFLARE_API_TOKEN`: Workers と KV を置ける鍵
+- `DEVELOPER_APPLE_ID`: 入れる人の、Apple のユーザー ID。アプリで初めてサインインした時に、断られた画面に出る。入れてから Deploy を手で動かす。それまでは誰も入れない。消しても、置いてある値は変わらない
+
+CI のログは誰でも読めるので、置き場所のアドレスは出さない。
 
 ## いまの状態
 

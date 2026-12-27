@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Runs scripts/deploy with a made-up cf, curl and openssl in front of the real ones.
+# It guards what a public log must not show, and that the secrets of a server in use are not replaced.
+set -euo pipefail
+cd "$(dirname "$0")"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/bin"
+
+cat > "$work/bin/pnpm" <<'STUB'
+#!/usr/bin/env bash
+echo "account PRIVATE"
+echo "account PRIVATE" >&2
+case "$* $CASE" in
+  *"workers get stipula"*" first" | *"workers get stipula"*" norandom") echo '{"errors":[{"code":10007}]}'; exit 1 ;;
+  *"workers get stipula"*" unclear") echo '{"errors":[{"code":10000}]}'; exit 1 ;;
+  *"cf deploy"*) cp "${@: -1}" "$SENT"; echo "|  https://stipula.private.workers.dev"
+    [ "$CASE" != broken ] || { echo '{"code":10023}'; exit 1; } ;;
+esac
+STUB
+cat > "$work/bin/curl" <<'STUB'
+#!/usr/bin/env bash
+echo "${*: -1}" >&2
+case "$CASE ${*: -1}" in silent*) printf 000; exit 7 ;; */.well-known/*) printf 200 ;; *) printf 401 ;; esac
+STUB
+cat > "$work/bin/openssl" <<'STUB'
+#!/usr/bin/env bash
+[ "$CASE" != norandom ] && echo RANDOM-PRIVATE
+STUB
+printf '#!/bin/sh\n' > "$work/bin/sleep"
+chmod +x "$work"/bin/*
+
+try() { # the case, the Apple ID, the exit code it ends with, the secrets it sends, what it says
+  rm -f "$work/sent"
+  local code=0
+  CASE=$1 DEVELOPER_APPLE_ID=$2 SENT=$work/sent CLOUDFLARE_API_TOKEN=TOKEN-PRIVATE PATH="$work/bin:$PATH" \
+    ./deploy > "$work/out" 2>&1 || code=$?
+  local sent=nothing
+  [ ! -f "$work/sent" ] || sent=$(jq -c . "$work/sent")
+  if [ "$code" != "$3" ] || [ "$sent" != "$4" ] || [ "$(cat "$work/out")" != "$5" ] || grep -qi private "$work/out"; then
+    echo "$1 '$2': ended with $code and sent $sent, and said:"
+    cat "$work/out"
+    exit 1
+  fi
+}
+answers='/v1/tasks answers 401
+/mcp answers 401
+/.well-known/oauth-protected-resource/mcp answers 200'
+first="the first deploy
+$answers"
+try first "" 0 '{"SESSION_SECRET":"RANDOM-PRIVATE","DEVELOPER_APPLE_ID":"not set yet"}' "$first"
+try first MY-PRIVATE-ID 0 '{"SESSION_SECRET":"RANDOM-PRIVATE","DEVELOPER_APPLE_ID":"MY-PRIVATE-ID"}' "$first"
+try again "" 0 '{}' "$answers"
+try again MY-PRIVATE-ID 0 '{"DEVELOPER_APPLE_ID":"MY-PRIVATE-ID"}' "$answers"
+try unclear "" 1 nothing 'could not see whether there is a server already
+"code":10000'
+try norandom "" 1 nothing 'the first deploy'
+try broken "" 1 '{}' 'the deploy failed
+"code":10023'
+try silent "" 1 '{}' '/v1/tasks answers 000, not 401'
+echo "scripts/deploy does as it should"

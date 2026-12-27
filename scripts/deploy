@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Puts what `cf build` made on Cloudflare, and sees that it answers.
+# The log of CI is public, and cf prints the account and the address: only error codes are shown, and never the address.
+set -euo pipefail
+cd "$(dirname "$0")/../Server"
+: "${CLOUDFLARE_API_TOKEN:?is not set}"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+umask 077
+
+fail() {
+  echo "$1"
+  grep -ohE '"?code"?: ?[0-9]+' "$work"/*.log | sort -u || true
+  exit 1
+}
+
+# A Worker with secrets can't be made without values for them, and a new SESSION_SECRET would sign everyone out,
+# so only a clear "does not exist" makes one.
+if pnpm exec cf workers get stipula > "$work/get.log" 2>&1; then
+  jq -n 'env.DEVELOPER_APPLE_ID // "" | if . == "" then {} else {DEVELOPER_APPLE_ID: .} end' > "$work/secrets.json"
+elif grep -qE '"code": ?10007[,}]' "$work/get.log"; then
+  echo "the first deploy"
+  secret=$(openssl rand -hex 32)
+  SESSION_SECRET=$secret jq -n \
+    '{SESSION_SECRET: env.SESSION_SECRET, DEVELOPER_APPLE_ID: (env.DEVELOPER_APPLE_ID // "" | if . == "" then "not set yet" else . end)}' \
+    > "$work/secrets.json"
+else
+  fail "could not see whether there is a server already"
+fi
+
+pnpm exec cf deploy --prebuilt --secrets-file "$work/secrets.json" > "$work/deploy.log" 2>&1 || fail "the deploy failed"
+
+url=$(grep -ohE 'https://stipula\.[a-z0-9.-]+\.workers\.dev' "$work/deploy.log" | head -n 1) || fail "no address was given"
+
+answers() { # what is asked, the status it answers with
+  local status
+  for _ in $(seq 20); do
+    status=$(curl -s -o /dev/null -w '%{http_code}' "$url$1" 2> /dev/null || true)
+    [ "$status" = "$2" ] && echo "$1 answers $2" && return
+    sleep 3
+  done
+  echo "$1 answers $status, not $2"
+  return 1
+}
+# Nobody is let in without signing in, and an agent is told where to ask.
+answers /v1/tasks 401
+answers /mcp 401
+answers /.well-known/oauth-protected-resource/mcp 200
