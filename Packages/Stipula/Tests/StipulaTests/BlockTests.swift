@@ -26,6 +26,11 @@ struct BlockTests {
     "一行目\n二行目、\"引用\" -- そのまま...",
     "a_b_c と 2 * 3 * 4 と <id> と src/**/*.ts",
     "Is it 5 < 6 & 'so'?",
+    "[決定]: 案Aにする\n[理由]: 速いから",
+    "[1]: https://example.com/spec",
+    "9:00~10:00と13:00~14:00",
+    "ファイル*.txtと*.md、Sources/**/字",
+    "2*(3+4)*5 と f(**a)と g(**b)",
   ])
   func `leaves a text that is not Markdown as it was written`(text: String) {
     #expect(paragraph(text) == text)
@@ -83,6 +88,9 @@ struct BlockTests {
     ("**`a`の「b」**は", "a[bold code]の「b」[bold]は"),
     ("`**「a」**は`", "**「a」**は[code]"),
     ("** 「a」 **は", "** 「a」 **は"),
+    ("API**(任意)**と、**必須**です", "API(任意)[bold]と、必須[bold]です"),
+    ("**注意。**次 **50%**の", "注意。[bold]次 50%[bold]の"),
+    ("~~「a」~~は", "「a」[struck]は"),
     ("「a」**太字**と*「斜体」*の字", "「a」太字[bold]と「斜体」[italic]の字"),
     ("\\*\\*「a」\\*\\*は", "**「a」**は"),
   ])
@@ -93,6 +101,9 @@ struct BlockTests {
     ("[a **b**](https://example.com/x)", "a [https://example.com/x]b[bold https://example.com/x]"),
     ("![図](https://example.com/a.png)", "図[https://example.com/a.png]"),
     ("![](https://example.com/a.png)", "https://example.com/a.png[https://example.com/a.png]"),
+    ("[a](HTTP://example.com/~b)", "a[HTTP://example.com/~b]"),
+    ("[a]()", "a"),
+    ("[docs/a.md](docs/a.md)", "docs/a.md"),
     ("[a](javascript:b)", "a (javascript:b)"),
     ("[決まり](docs/rules.md)", "決まり (docs/rules.md)"),
   ])
@@ -105,14 +116,56 @@ struct BlockTests {
         .paragraph([Piece(text: "一")]), .code("| a |\n|---|\n| **「1」**は |"),
       ])
   }
+  @Test func `shows what stands beside a mark once`() {
+    let table = "| a |\n|---|\n| b |"
+    #expect(
+      Block.read("- | a |\n  |---|\n  | b |") == [
+        .list([.init(mark: .bullet, blocks: [.code(table)])])
+      ])
+    #expect(
+      Block.read("- [確認]: 済") == [
+        .list([.init(mark: .bullet, blocks: [.paragraph([Piece(text: "[確認]: 済")])])])
+      ])
+  }
+  @Test func `keeps code as it is written`() {
+    #expect(
+      Block.read("```\n字**「a」**字 ~ [a]: b\n```") == [.code("字**「a」**字 ~ [a]: b")])
+    #expect(Block.read("```このコード") == [.code("```このコード")])
+  }
+  @Test(arguments: ["一\r二", "一  \n二", "一\\\n二"])
+  func `breaks lines however they are broken`(text: String) {
+    #expect(paragraph(text) == "一\n二")
+  }
   @Test(arguments: [
-    String(repeating: "> ", count: 9_000), String(repeating: ">", count: 9_000) + "a",
-    String(repeating: "- ", count: 9_000) + "a", String(repeating: "1. ", count: 6_000) + "a",
+    String(repeating: "> ", count: 9_000), String(repeating: ">", count: 31) + "a",
+    String(repeating: "- ", count: 31) + "a", String(repeating: "+ * ", count: 16) + "a",
+    String(repeating: "1. 1) ", count: 16) + "a",
+    (0..<50).map { String(repeating: "  ", count: $0) + "- a" }.joined(separator: "\n"),
   ])
   func `shows what is nested past reading as it is written`(text: String) {
     #expect(Block.read(text) == [.paragraph([Piece(text: text)])])
   }
-  @Test func `stops going deeper at some point`() {
-    #expect(Block.read(String(repeating: "> ", count: 20) + "a").count == 1)
+  @Test func `counts only what begins the line`() {
+    let text = "a " + String(repeating: "- ", count: 40) + "b"
+    #expect(paragraph(text) == text)
+    #expect(Block.read("> \(text)") == [.quote([.paragraph([Piece(text: text)])])])
+  }
+  @Test func `goes eight deep and shows the rest as it is written`() {
+    func depth(_ blocks: [Block]) -> (Int, Block?) {
+      switch blocks.first {
+      case .quote(let inner):
+        let (found, last) = depth(inner)
+        return (found + 1, last)
+      case .list(let items):
+        let (found, last) = depth(items.first?.blocks ?? [])
+        return (found + 1, last)
+      case let last: return (0, last)
+      }
+    }
+    for mark in ["> ", "- "] {
+      let (found, last) = depth(Block.read(String(repeating: mark, count: 30) + "a"))
+      #expect(found == 8)
+      #expect(last == .paragraph([Piece(text: String(repeating: mark, count: 22) + "a")]))
+    }
   }
 }

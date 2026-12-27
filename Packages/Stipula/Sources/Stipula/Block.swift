@@ -26,7 +26,7 @@ package nonisolated indirect enum Block: Equatable, Sendable {
     let lines = text.split(omittingEmptySubsequences: false) { ["\n", "\r", "\r\n"].contains($0) }
     guard lines.allSatisfy({ $0.nesting <= 30 }) else { return [.paragraph([Piece(text: text)])] }
     // Otherwise quotes and dashes are changed to others.
-    let document = Document(parsing: text.partingStars(), options: .disableSmartOpts)
+    let document = Document(parsing: text.markedForReading(), options: .disableSmartOpts)
     return Reader(lines: lines).blocks(in: document, depth: 0)
   }
 }
@@ -70,7 +70,9 @@ private nonisolated struct Reader {
         })
     case let quote as BlockQuote: return .quote(blocks(in: quote, depth: depth + 1))
     case let code as CodeBlock:
-      return .code(code.code.withoutParts().trimmingSuffix(while: \.isNewline))
+      // Words right after the fence are no part of the code, and with no code they are all there is.
+      if code.code.isEmpty { return .code(source(of: markup)) }
+      return .code(code.code.asWritten().trimmingSuffix(while: \.isNewline))
     case is ThematicBreak: return .rule
     case is Table: return .code(source(of: markup))
     default: return .paragraph([Piece(text: source(of: markup))])
@@ -84,14 +86,20 @@ private nonisolated struct Reader {
   }
 
   private func source(of markup: any Markup) -> String {
-    guard let range = markup.range else { return markup.format().withoutParts() }
+    guard let range = markup.range else { return markup.format().asWritten() }
     let last = min(range.upperBound.line, lines.count)
-    return lines[(range.lowerBound.line - 1)..<last].joined(separator: "\n")
-      .trimmingSuffix(while: \.isNewline)
+    // What stands before it is the mark of the list or quote that it is in.
+    let before = range.lowerBound.column - 1
+    let first = String(
+      decoding: lines[range.lowerBound.line - 1].utf8.dropFirst(before), as: UTF8.self)
+    let others = lines[range.lowerBound.line..<max(last, range.lowerBound.line)].map { line in
+      String(line.dropFirst(min(before, line.prefix { $0 == " " }.count)))
+    }
+    return ([first] + others).joined(separator: "\n").trimmingSuffix(while: \.isNewline)
   }
 
   private func inlines(in parent: any Markup) -> [Piece] {
-    parent.children.flatMap { inline($0, []) }
+    parent.children.flatMap { inline($0, []) }.filter { !$0.text.isEmpty }
   }
 
   private func inline(_ markup: any Markup, _ style: Piece.Style) -> [Piece] {
@@ -99,12 +107,12 @@ private nonisolated struct Reader {
       markup.children.flatMap { inline($0, style.union(added)) }
     }
     func plain(_ text: String) -> [Piece] {
-      [Piece(text: text.withoutParts(), style: style)]
+      [Piece(text: text.asWritten(), style: style)]
     }
     switch markup {
     case let text as Text: return plain(text.string)
     case let code as InlineCode:
-      return [Piece(text: code.code.withoutParts(), style: style.union(.code))]
+      return [Piece(text: code.code.asWritten(), style: style.union(.code))]
     case is SoftBreak, is LineBreak: return plain("\n")
     case is Strong: return all(.bold)
     case is Emphasis: return all(.italic)
@@ -118,7 +126,7 @@ private nonisolated struct Reader {
 
   /// Only the web is opened. Any other address is written out, as nothing else would show it.
   private func leading(_ label: [Piece], to address: String?) -> [Piece] {
-    guard let address = address?.withoutParts(), !address.isEmpty else { return label }
+    guard let address = address?.asWritten(), !address.isEmpty else { return label }
     let shown = label.isEmpty ? [Piece(text: address)] : label
     if let url = URL(string: address), ["https", "http"].contains(url.scheme?.lowercased()) {
       return shown.map { Piece(text: $0.text, style: $0.style, link: url) }
@@ -128,10 +136,10 @@ private nonisolated struct Reader {
 }
 
 extension Substring {
-  /// How many quotes and lists begin on this line, inside each other. The parser goes one call
-  /// deeper for each, and a line of `>` would run it out of stack.
+  /// How many quotes and lists this line can be inside of. The parser goes one call deeper for
+  /// each, and a line of `>` would run it out of stack.
   fileprivate nonisolated var nesting: Int {
-    var found = 0
+    var found = prefix { $0 == " " }.count / 2
     for word in split(whereSeparator: \.isWhitespace) {
       let rest = word.drop { $0 == ">" }
       found += word.count - rest.count
@@ -149,39 +157,67 @@ extension Substring {
 extension String {
   /// Punctuation to Markdown, in a script nobody writes in any more.
   private nonisolated static let part: Character = "\u{10A57}"
+  /// Stands for a `~` alone, which would otherwise strike out what is between `9:00~10:00` and
+  /// the next one.
+  private nonisolated static let tilde: Character = "\u{10A58}"
 
-  /// Markdown takes `**「この」**字` for asterisks: with a letter outside, bold may not begin or end
-  /// with punctuation. Japanese puts no space there, so what counts as punctuation is put on both
-  /// sides, and taken out again from what was read.
-  fileprivate nonisolated func partingStars() -> String {
-    var parted = ""
-    var before: Character?
+  /// Keeps the parser from three readings that nobody who writes Japanese means. `asWritten` takes
+  /// out of what was read all that this puts in.
+  ///
+  /// - `**「この」**字` stays as asterisks: with a letter outside, bold may not begin or end with
+  ///   punctuation, and Japanese puts no space there. So punctuation is put on both sides.
+  /// - `[決定]: 案A` is where a link named 決定 leads, and is shown nowhere.
+  /// - `~` alone strikes out.
+  fileprivate nonisolated func markedForReading() -> String {
+    var marked = ""
+    var before: Character = "\n"
     var rest = self[...]
     while let next = rest.first {
-      let stars = rest.prefix { $0 == "*" }
-      guard !stars.isEmpty else {
-        parted.append(next)
-        before = next
+      let run = rest.prefix { $0 == next && (next == "*" || next == "~") }
+      if run.isEmpty {
+        if before == "]" && next == ":" { marked.append(Self.part) }
+        marked.append(next)
         rest.removeFirst()
-        continue
-      }
-      rest = rest[stars.endIndex...]
-      if let before, let after = rest.first, before != "\\", !before.isWhitespace,
-        !after.isWhitespace, !before.isASCII || !after.isASCII
-      {
-        parted += "\(Self.part)\(stars)\(Self.part)"
       } else {
-        parted += stars
+        rest = rest[run.endIndex...]
+        if run == "~" {
+          marked.append(Self.tilde)
+        } else if run.isSetting(between: before, and: rest.first ?? "\n") {
+          marked += "\(Self.part)\(run)\(Self.part)"
+        } else {
+          marked += run
+        }
       }
-      before = "*"
+      before = next
     }
-    return parted
+    return marked
   }
-  fileprivate nonisolated func withoutParts() -> String { filter { $0 != Self.part } }
+  fileprivate nonisolated func asWritten() -> String {
+    String(compactMap { $0 == Self.part ? nil : $0 == Self.tilde ? "~" : $0 })
+  }
 
   fileprivate nonisolated func trimmingSuffix(while isLeftOut: (Character) -> Bool) -> String {
     var kept = self[...]
     while let last = kept.last, isLeftOut(last) { kept.removeLast() }
     return String(kept)
+  }
+}
+
+extension Substring {
+  /// Whether these asterisks or tildes begin or end what is set, with a letter right outside and
+  /// punctuation right inside. With a letter that isn't Japanese one alone may be a sum: `2*(3)*4`.
+  fileprivate nonisolated func isSetting(between before: Character, and after: Character) -> Bool {
+    let begins = before.isInWord && after.isMark && !")]}）］｝」』】〕〉》”’".contains(after)
+    let ends = after.isInWord && before.isMark && !"([{（［｛「『【〔〈《“‘".contains(before)
+    return begins && (count > 1 || !before.isASCII) || ends && (count > 1 || !after.isASCII)
+  }
+}
+
+extension Character {
+  fileprivate nonisolated var isInWord: Bool { isLetter || isNumber }
+  /// Punctuation, but for what is beside the asterisk of `*.swift` or `Sources/**`, and what
+  /// keeps an asterisk from being read.
+  fileprivate nonisolated var isMark: Bool {
+    (isPunctuation || isSymbol) && !"./\\".contains(self)
   }
 }
