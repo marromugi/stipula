@@ -35,7 +35,7 @@ url=$(grep -ohE 'https://stipula\.[a-z0-9.-]+\.workers\.dev' "$work/deploy.log" 
 answers() { # what is asked, the status it answers with
   local status
   for _ in $(seq 20); do
-    status=$(curl -s -o /dev/null -w '%{http_code}' "$url$1" || true)
+    status=$(curl -s -o /dev/null -w '%{http_code}' "$url$1" 2> /dev/null || true)
     [ "$status" = "$2" ] && echo "$1 answers $2" && return
     sleep 3
   done
