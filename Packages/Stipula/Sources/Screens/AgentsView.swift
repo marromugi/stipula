@@ -7,7 +7,7 @@ struct AgentsView: View {
 
   var body: some View {
     List {
-      UnreadRow(desk: desk)
+      if !desk.allowed.isEmpty { UnreadRow(desk: desk) }
       ForEach(desk.allowed, id: \.id) { connection in
         VStack(alignment: .leading, spacing: 8) {
           Text(connection.name).font(.body.bold())

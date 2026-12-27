@@ -10,7 +10,7 @@ struct WaitingView: View {
 
   var body: some View {
     List {
-      UnreadRow(desk: desk)
+      if desk.waiting > 0 { UnreadRow(desk: desk) }
       // First, as they are gone after some minutes.
       ForEach(desk.asking, id: \.id) { AskingRow(asking: $0, desk: desk).plainRow() }
       ForEach(desk.questions, id: \.id) { question in

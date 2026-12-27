@@ -149,12 +149,12 @@ private struct WhileLookedAt: ViewModifier {
   }
 }
 
-/// Says above a list that it may be out of date.
+/// Says above a list that it may be out of date. An empty one says so in its middle.
 struct UnreadRow: View {
   let desk: Desk
 
   var body: some View {
-    if desk.isRead, let trouble = desk.unread {
+    if let trouble = desk.unread {
       Label(trouble.title, systemImage: "wifi.exclamationmark")
         .font(.footnote).foregroundStyle(.secondary)
         .bareRow()
@@ -169,10 +169,10 @@ struct NothingView: View {
   let advice: String
 
   var body: some View {
-    if desk.isRead {
-      Notice(title: title, advice: advice)
-    } else if let trouble = desk.unread {
+    if let trouble = desk.unread {
       Notice(title: trouble.title, advice: trouble.advice) { await desk.refresh() }
+    } else if desk.isRead {
+      Notice(title: title, advice: advice)
     } else {
       ProgressView()
     }

@@ -12,7 +12,7 @@ struct TasksView: View {
 
   var body: some View {
     List {
-      UnreadRow(desk: desk)
+      if !desk.tasks.isEmpty { UnreadRow(desk: desk) }
       ForEach(Standing.allCases, id: \.self) { standing in
         let tasks = desk.tasks.filter { Standing(of: $0) == standing }
         if !tasks.isEmpty {

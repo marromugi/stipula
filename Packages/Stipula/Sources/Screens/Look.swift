@@ -147,6 +147,7 @@ struct Tag: View {
   var body: some View {
     Text(text)
       .font(.caption.weight(.heavy)).foregroundStyle(.black)
+      .fixedSize(horizontal: false, vertical: true)
       .padding(.horizontal, 8).padding(.vertical, 2)
       .background(.signal, in: .rect(cornerRadius: 5))
   }
