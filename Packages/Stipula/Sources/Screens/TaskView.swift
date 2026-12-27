@@ -102,21 +102,28 @@ struct WaitLabel: View {
   let wait: Wait
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      if wait.isBroken {
-        Label(words("\(wait.onTask ?? "") was dropped"), systemImage: "exclamationmark.triangle")
-      } else if let task = wait.onTask {
-        Label(words("Waits for \(task)"), systemImage: "hourglass")
-      } else if let until = wait.until {
-        Label(
-          words(
-            "Waits until \(Date(milliseconds: until).formatted(date: .abbreviated, time: .shortened))"
-          ),
-          systemImage: "calendar")
+    Label {
+      VStack(alignment: .leading, spacing: 2) {
+        if let title { Text(title) }
+        Text(wait.why)
       }
-      Text(wait.why)
+    } icon: {
+      Image(systemName: image)
     }
     .font(.caption)
     .foregroundStyle(.secondary)
+  }
+
+  private var title: String? {
+    if wait.isBroken { return words("\(wait.onTask ?? "") was dropped") }
+    if let task = wait.onTask { return words("Waits for \(task)") }
+    return wait.until.map {
+      words(
+        "Waits until \(Date(milliseconds: $0).formatted(date: .abbreviated, time: .shortened))")
+    }
+  }
+  private var image: String {
+    if wait.isBroken { return "exclamationmark.triangle" }
+    return wait.onTask == nil ? "calendar" : "hourglass"
   }
 }

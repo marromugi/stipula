@@ -353,13 +353,13 @@
         }
       }
     },
-    "End this agent’s access?": {
+    "End access for %@?": {
       "extractionState": "manual",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このエージェントのアクセスを終えますか?"
+            "value": "%@のアクセスを終えますか?"
           }
         }
       }

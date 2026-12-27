@@ -54,7 +54,9 @@ struct QuestionView: View {
       Section(words("In your own words")) {
         TextField(words("Answer"), text: $typed, axis: .vertical).lineLimit(3...10)
       }
-      Section {
+    }
+    .toolbar {
+      ToolbarItem(placement: .confirmationAction) {
         Button(words("Send")) {
           guard let answer else { return }
           Task { if await desk.answer(question, answer) { dismiss() } }

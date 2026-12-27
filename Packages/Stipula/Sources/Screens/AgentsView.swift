@@ -46,7 +46,8 @@ private struct EndButton: View {
       .buttonStyle(.bordered)
       .disabled(desk.busy.contains(.connection(connection.id)))
       .confirmationDialog(
-        words("End this agent’s access?"), isPresented: $isEnding, titleVisibility: .visible
+        words("End access for \(connection.name)?"), isPresented: $isEnding,
+        titleVisibility: .visible
       ) {
         Button(words("End access"), role: .destructive) { Task { await desk.end(connection) } }
       } message: {
