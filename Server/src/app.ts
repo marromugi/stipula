@@ -208,7 +208,9 @@ export function appFor(
       responses: {
         201: json("Ready to be started", TaskAdded),
         ...always,
-        404: problemResponse("No such project, no such parent in it, or no such task to wait for"),
+        404: problemResponse(
+          "No such project, no such parent in it, or a task to wait for that doesn't exist or was dropped",
+        ),
       },
     }),
     async (c) => {

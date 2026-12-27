@@ -218,7 +218,7 @@ const Event = z
       until: Moment.optional(),
       why: z.string(),
     }),
-    event("waitEnded", { wait: Count, onTask: z.string(), how: z.enum(["done", "dropped"]) }),
+    event("targetEnded", { wait: Count, onTask: z.string(), how: z.enum(["done", "dropped"]) }),
     event("waitRemoved", { wait: Count, why: z.string() }),
     event("claimEnded", { claim: Count, why: z.string() }),
     event("noted", { note: z.string() }),

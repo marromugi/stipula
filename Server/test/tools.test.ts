@@ -130,6 +130,7 @@ it("takes over a claim that is named, and tells who holds it otherwise", async (
 
 it("waits for what has to be done first, and takes up the task again after it", async () => {
   const who = { session };
+  expect(await call("next_task", { ...who, project: "none" })).toMatchObject({ why: "nothing" });
   expect(await call("next_task", { ...who, project: "app" })).toMatchObject({
     claim: 1,
     task: { id: "app-1" },
@@ -143,16 +144,22 @@ it("waits for what has to be done first, and takes up the task again after it", 
   const found = { session: "first", project: "app", parent: "app-1", title: "Index", words: "W" };
   await call("propose_task", found);
   await call("propose_task", { ...found, title: "Tidy", waits_for: ["app-1"] });
-  const waiting = { claim: 1, on: { task: "app-2" }, why: "needs the index" };
-  expect(await call("wait_for", waiting)).toMatchObject({ ok: true, wait: 2 });
+  expect(await store.unread(1)).toMatchObject({ unread: [{ kind: "taskAdded" }] });
+  const waiting = { claim: 1, seen: 2, on: { task: "app-2" }, why: "needs the index" };
+  expect(await call("wait_for", waiting)).toMatchObject({ ok: true, wait: 2, unread: [] });
   const until = "2999-01-01T09:00:00+09:00";
   expect(await call("wait_for", { ...waiting, on: { until } })).toMatchObject({ wait: 3 });
   expect((await store.readTask("app-1"))?.waits).toMatchObject([
     { onTask: "app-2", why: "needs the index", writer: "session:first" },
     { until: Date.parse(until) },
   ]);
-  expect(await call("stop_waiting", { claim: 1, wait: 3, why: "no need" })).toMatchObject({
-    ok: true,
+  await store.editTask("app-1", 1, { title: "Sort", words: "Oldest first" });
+  const seenEdit = (await store.history()).at(-1)?.seq;
+  const stopping = { claim: 1, seen: seenEdit, wait: 3, why: "no need" };
+  expect(await call("stop_waiting", stopping)).toMatchObject({ ok: true, unread: [] });
+  expect((await store.history()).at(-1)).toMatchObject({
+    kind: "waitRemoved",
+    detail: { wait: 3, why: "no need" },
   });
   await call("end_task", { claim: 1, outcome: "released", summary: "waits" });
   expect(await call("next_task", who)).toMatchObject({ claim: 2, task: { id: "app-2" } });

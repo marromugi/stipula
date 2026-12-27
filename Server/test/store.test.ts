@@ -265,7 +265,7 @@ describe("what can start", () => {
     await store.addProject("other", "Other");
     await store.addTask({ ...input, project: "other" });
     const all = await Promise.all(
-      ["a", "b", "c", "d"].map((id) => store.nextTask({ id, place: "cloud" }, { project: "app" })),
+      ["a", "b", "c", "d"].map((id) => store.nextTask({ id, place: "cloud" }, "app")),
     );
     expect(all.map((one) => (one.ok ? one.task.id : one.why))).toEqual([
       "app-1",
@@ -328,14 +328,17 @@ describe("what can start", () => {
     const told = await store.unread(held);
     if (!told.ok) throw new Error(told.why);
     expect(told.unread).toMatchObject([
-      { kind: "waitEnded", detail: { wait: waits[0], onTask: kept, how: "done" } },
-      { kind: "waitEnded", detail: { wait: waits[1], onTask: dropped, how: "dropped" } },
+      { kind: "targetEnded", detail: { wait: waits[0], onTask: kept, how: "done" } },
+      { kind: "targetEnded", detail: { wait: waits[1], onTask: dropped, how: "dropped" } },
     ]);
     const seen = told.unread.at(-1)?.seq;
     expect((await store.readTask("app-1"))?.waits).toMatchObject([
       { id: waits[1], isBroken: true },
     ]);
     expect(await store.endTask(held, "done", "", seen)).toMatchObject({ why: "waiting" });
+    expect(await store.stopWaiting(held, waits[0] ?? 0, "late")).toMatchObject({
+      why: "overAlready",
+    });
     expect(await store.stopWaiting(held, waits[1] ?? 0, "found another way")).toMatchObject({
       ok: true,
     });
@@ -368,6 +371,23 @@ describe("what can start", () => {
     await store.stopWaiting(again, 1, "dropped");
     await store.endTask(again, "released", "ready");
     expect(await startable()).toEqual([task]);
+  });
+
+  it("can change hands while it waits, with what is known of where its work is", async () => {
+    const [task, other, near] = [await addTask(), await addTask(), await addTask()];
+    const held = await claim(first, task, ["src"]);
+    await waitFor(held, other);
+    const taken = { ok: true, claim: 2 };
+    const takeOver = { claim: held, why: "gone" };
+    expect(await store.claimTask(second, { task, takeOver })).toMatchObject(taken);
+    expect((await store.readTask(task))?.holder).toMatchObject({ branch: task, touches: ["src"] });
+    const third = { id: "third", place: "mac" };
+    const place = { branch: "new", touches: ["docs"] };
+    await store.claimTask(third, { task, takeOver: { claim: 2, why: "gone" }, ...place });
+    expect((await store.readTask(task))?.holder).toMatchObject(place);
+    expect(await store.claimTask(second, { task: near, touches: ["docs/a"] })).toMatchObject({
+      overlaps: [{ session: "third", touches: ["docs"] }],
+    });
   });
 
   it("can wait for a moment", async () => {
@@ -405,6 +425,14 @@ describe("what can start", () => {
         why: "noSuchTask",
       });
     expect((await store.listTasks()).map(({ id }) => id)).toEqual([one, two, three]);
+  });
+
+  it("is not in a circle through a task that was dropped", async () => {
+    const [one, two, three] = [await addTask(), await addTask(), await addTask()];
+    await store.addWait(one, { task: two }, "");
+    await store.addWait(two, { task: three }, "");
+    await store.dropTask(two);
+    expect(await store.addWait(three, { task: one }, "")).toMatchObject({ ok: true });
   });
 
   it("tells nothing to a task that is over when what it waited for ends", async () => {
@@ -451,26 +479,29 @@ describe("where a session works", () => {
     expect(await store.checkIn(late, undefined, { branch: "b", touches: ["src"] })).toMatchObject({
       overlaps,
     });
-    const told = { kind: "overlapped", detail: { with: two, touches: ["src/list"] } };
+    const told = { kind: "overlapped", detail: { with: two, touches: ["src"] } };
     expect(await store.unread(early)).toMatchObject({ unread: [told] });
-    expect(await store.checkIn(late, undefined, { touches: ["src", "test"] })).toMatchObject({
-      overlaps,
-    });
+    expect(await store.checkIn(late, undefined, { touches: ["src/list/a", "test"] })).toMatchObject(
+      { overlaps },
+    );
     expect(await store.unread(early)).toMatchObject({ unread: [told] });
-    await store.checkIn(late, undefined, { touches: ["src", "docs/a.md"] });
-    expect(await store.unread(early)).toMatchObject({
-      unread: [told, { detail: { with: two, touches: ["docs"] } }],
-    });
+    await store.checkIn(late, undefined, { touches: ["src/list/a", "src/list/b", "docs/a.md"] });
+    const more = { with: two, touches: ["src/list/b", "docs/a.md"] };
+    expect(await store.unread(early)).toMatchObject({ unread: [told, { detail: more }] });
     expect((await store.readTask(two))?.holder).toMatchObject({
       branch: "b",
-      touches: ["src", "docs/a.md"],
+      touches: ["src/list/a", "src/list/b", "docs/a.md"],
     });
     expect(await store.checkIn(late, undefined, { branch: "c" })).toMatchObject({ ok: true });
     expect((await store.readTask(two))?.holder).toMatchObject({
       branch: "c",
-      touches: ["src", "docs/a.md"],
+      touches: ["src/list/a", "src/list/b", "docs/a.md"],
     });
     expect(await store.unread(late)).toEqual({ ok: true, unread: [] });
+    await addTask();
+    const own = await store.claimTask(second, { task: "app-3", touches: ["src/list/b"] });
+    expect(own).toMatchObject({ overlaps: [{ session: "first" }] });
+    expect(own.ok && own.overlaps).toHaveLength(1);
   });
 });
 

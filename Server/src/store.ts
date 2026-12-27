@@ -77,7 +77,7 @@ type Happening =
   | { kind: "moved"; detail: { claim: number; branch?: string; touches: string[] } }
   | { kind: "overlapped"; detail: { with: string; touches: string[] } }
   | { kind: "waitAdded"; detail: { wait: number; onTask?: string; until?: number; why: string } }
-  | { kind: "waitEnded"; detail: { wait: number; onTask: string; how: "done" | "dropped" } }
+  | { kind: "targetEnded"; detail: { wait: number; onTask: string; how: "done" | "dropped" } }
   | { kind: "waitRemoved"; detail: { wait: number; why: string } }
   | { kind: "claimEnded"; detail: { claim: number; why: string } }
   | { kind: "noted"; detail: { note: string } }
@@ -124,12 +124,9 @@ type Started = { claim: number; task: Task; overlaps: Holder[]; unread: Event[] 
 
 const DEVELOPER = "developer";
 const isOver = ({ state }: Task) => state === "done" || state === "dropped";
+const isWithin = (path: string, folder: string) => asFolder(path).startsWith(asFolder(folder));
 /** Whether one of two paths is the other, or holds it. */
-const meets = (one: string, other: string) => {
-  const a = asFolder(one);
-  const b = asFolder(other);
-  return a.startsWith(b) || b.startsWith(a);
-};
+const meets = (one: string, other: string) => isWithin(one, other) || isWithin(other, one);
 const asFolder = (path: string) =>
   path
     .split("/")
@@ -272,19 +269,17 @@ export class TaskStore extends DurableObject {
     });
   }
   /** Finds the oldest task that can start and takes it at once, so that sessions that ask together get different ones. */
-  nextTask(
-    session: Session,
-    { project, ...place }: Place & { project?: string } = {},
-  ): Yes<Started> | No<"nothing"> {
+  nextTask(session: Session, project?: string): Yes<Started> | No<"nothing"> {
     return this.write(() => {
       this.meet(session);
       const next = this.listTasks(project).find(({ isStartable }) => isStartable);
       const task = next && this.task(next.id);
-      return task ? this.start(session, task, place) : no("nothing");
+      return task ? this.start(session, task, {}) : no("nothing");
     });
   }
   /**
    * `takeOver` names the claim that is not coming back, so that whoever took it over since stays, and says why.
+   * What it doesn't say of where it works is as it was for the one before.
    * A task with an open question or a broken wait can be taken by name, as someone has to write down what they heard or find another way.
    */
   claimTask(
@@ -306,9 +301,13 @@ export class TaskStore extends DurableObject {
       if (task.state !== "ready") return no("notReady");
       const holder = this.holder(id);
       if (holder && holder.claim !== takeOver?.claim) return { ...no("taken"), holder };
+      if (holder && takeOver) {
+        this.endClaim(writerOf(session.id), id, takeOver.why);
+        const { branch = holder.branch ?? undefined, touches = holder.touches } = place;
+        return this.start(session, task, { branch, touches });
+      }
       const waits = this.waitsOf(id);
       if (waits.some(({ isBroken }) => !isBroken)) return { ...no("waiting"), waits };
-      if (holder && takeOver) this.endClaim(writerOf(session.id), id, takeOver.why);
       return this.start(session, task, place);
     });
   }
@@ -354,10 +353,12 @@ export class TaskStore extends DurableObject {
     wait: number,
     why: string,
     readTo?: number,
-  ): Held<unknown, "notOfThisTask" | "developersToRemove"> {
+  ): Held<unknown, "notOfThisTask" | "overAlready" | "developersToRemove"> {
     return this.hold(claim, readTo, ({ task, session }) => {
+      const written = this.first<{ task: string }>("SELECT task FROM waits WHERE id = ?", wait);
+      if (written?.task !== task) return no("notOfThisTask");
       const found = this.waitsWhere("waits.id = ?", wait)[0];
-      if (found?.task !== task) return no("notOfThisTask");
+      if (!found) return no("overAlready");
       if (found.writer === DEVELOPER) return no("developersToRemove");
       this.endWait(writerOf(session), found, why);
       return { ok: true };
@@ -603,7 +604,8 @@ export class TaskStore extends DurableObject {
     return (
       this.first(
         `WITH RECURSIVE needed (id) AS (
-           SELECT ? UNION SELECT onTask FROM waits JOIN needed ON task = needed.id WHERE onTask IS NOT NULL
+           SELECT ? UNION SELECT onTask FROM needed JOIN tasks ON tasks.id = needed.id JOIN waits ON waits.task = needed.id
+           WHERE onTask IS NOT NULL AND state IN ('proposed', 'ready')
          ) SELECT 1 FROM needed WHERE id = ?`,
         task,
         other,
@@ -628,26 +630,24 @@ export class TaskStore extends DurableObject {
     const unread = this.unreadOf({ task: task.id, session: session.id, readTo: 0 });
     return { ok: true, claim, task, overlaps, unread };
   }
-  /** Who else in the project is at work on the same paths. They are told as well, once for each path they didn't know of. */
+  /** Who else in the project is at work on the same paths. They are told as well, of each path that is new to them. */
   private meetOthers(
     session: string,
     id: string,
     touches: string[],
     before: string[] = [],
   ): Holder[] {
-    const both = (theirs: string[], mine: string[]) =>
-      theirs.filter((path) => mine.some((one) => meets(path, one)));
+    const news = touches.filter((path) => !before.some((known) => isWithin(path, known)));
     return this.holders(this.task(id)?.project)
-      .filter(({ task }) => task !== id)
+      .filter((other) => other.session !== session)
       .flatMap(({ touches: theirs, ...other }) => {
-        const shared = both(theirs, touches);
+        const shared = theirs.filter((path) => touches.some((mine) => meets(path, mine)));
         if (shared.length === 0) return [];
-        const known = both(theirs, before);
-        const news = shared.filter((path) => !known.includes(path));
-        if (news.length > 0)
+        const told = news.filter((path) => theirs.some((one) => meets(path, one)));
+        if (told.length > 0)
           this.record(writerOf(session), other.task, {
             kind: "overlapped",
-            detail: { with: id, touches: news },
+            detail: { with: id, touches: told },
           });
         return [{ ...other, touches: shared }];
       });
@@ -714,7 +714,7 @@ export class TaskStore extends DurableObject {
       id,
     );
     for (const { wait, task } of waiting)
-      this.record(writer, task, { kind: "waitEnded", detail: { wait, onTask: id, how: next } });
+      this.record(writer, task, { kind: "targetEnded", detail: { wait, onTask: id, how: next } });
   }
   private newDecision(
     writer: string,
