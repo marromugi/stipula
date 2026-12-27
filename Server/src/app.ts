@@ -8,6 +8,8 @@ import { z } from "zod";
 import {
   Answered,
   AnswerInput,
+  ConnectionId,
+  Connections,
   History,
   HistoryPart,
   NotYours,
@@ -71,11 +73,14 @@ const always = {
 const notFound = { 404: problemResponse("No such thing") };
 const conflict = (description: string) => ({ 409: problemResponse(description) });
 const onTask = { params: z.object({ task: TaskId }) };
+const onConnection = { params: z.object({ connection: ConnectionId }) };
 const security = [{ session: [] }];
 
 /** What the developer does, from the iPhone. */
 export function appFor(
   store: DurableObjectStub<TaskStore>,
+  /** Lets go of what is kept for a connection that was ended. */
+  forget: (connection: string) => Promise<void>,
   {
     APPLE_CLIENT_ID,
     DEVELOPER_APPLE_ID,
@@ -384,6 +389,55 @@ export function appFor(
         { events: present(events.slice(0, MOST_EVENTS)), isComplete: events.length <= MOST_EVENTS },
         200,
       );
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/v1/connections",
+      operationId: "listConnections",
+      security,
+      responses: { 200: json("The agents that ask, and those let in", Connections), ...always },
+    }),
+    async (c) => {
+      const [asking, allowed] = await Promise.all([store.listAsking(), store.listConnections()]);
+      return c.json(present({ asking, allowed }), 200);
+    },
+  );
+  for (const [verb, state] of [
+    ["allow", "allowed"],
+    ["refuse", "refused"],
+  ] as const)
+    app.openapi(
+      createRoute({
+        method: "post",
+        path: `/v1/connections/{connection}/${verb}`,
+        operationId: `${verb}Connection`,
+        security,
+        request: onConnection,
+        responses: { 204: done, ...always, ...notFound },
+      }),
+      async (c) => {
+        const settled = await store.settleAsking(c.req.valid("param").connection, state);
+        return settled.ok ? c.body(null, 204) : c.json(problem(settled.why), 404);
+      },
+    );
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/v1/connections/{connection}",
+      operationId: "endConnection",
+      description: "The agent has no access from then on.",
+      security,
+      request: onConnection,
+      responses: { 204: done, ...always, ...notFound },
+    }),
+    async (c) => {
+      const { connection } = c.req.valid("param");
+      const ended = await store.endConnection(connection);
+      if (!ended.ok) return c.json(problem(ended.why), 404);
+      await forget(connection);
+      return c.body(null, 204);
     },
   );
   return app;

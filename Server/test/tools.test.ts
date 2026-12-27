@@ -275,8 +275,3 @@ it("logs a bug by its kind, and tells nothing of what it said", async () => {
   expect(JSON.stringify(failed)).not.toContain("events");
   expect(log.mock.calls).toEqual([[JSON.stringify({ event: "tool_failed", error: "Error" })]]);
 });
-
-it("is still not reached from outside", async () => {
-  const asked = await exports.default.fetch("https://example.com/mcp", { method: "POST" });
-  expect(asked.status).toBe(404);
-});

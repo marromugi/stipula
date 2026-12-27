@@ -184,6 +184,31 @@ export const AnswerInput = z
   .openapi("AnswerInput");
 export const Answered = z.object({ decision: Count }).openapi("Answered");
 
+const Asking = z
+  .object({
+    id: z.string(),
+    name: z.string().openapi({ description: "What it says of itself, which nobody has checked" }),
+    domain: z.string().optional().openapi({ description: "Where it is published, checked" }),
+    host: z.string().openapi({ description: "Where the access is sent" }),
+    code: z.string().openapi({ description: "The same as on the page that asks" }),
+    askedAt: Moment,
+  })
+  .openapi("Asking", { description: "An agent that asks to be let in" });
+const Connection = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    domain: z.string().optional(),
+    host: z.string(),
+    allowedAt: Moment,
+    lastUsed: Moment,
+  })
+  .openapi("Connection", { description: "An agent that was let in" });
+export const Connections = z
+  .object({ asking: z.array(Asking), allowed: z.array(Connection) })
+  .openapi("Connections");
+export const ConnectionId = z.string().min(1).max(200);
+
 const Written = z.object({ title: z.string(), words: z.string() }).openapi("Written");
 const event = <Kind extends string, Detail extends z.ZodRawShape>(kind: Kind, detail: Detail) =>
   z

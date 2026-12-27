@@ -11,7 +11,7 @@ let app: ReturnType<typeof appFor>;
 let developer: string;
 beforeEach(async () => {
   store = exports.TaskStore.getByName(`app-${count++}`);
-  app = appFor(store, env);
+  app = appFor(store, () => Promise.resolve(), env);
   developer = await sessionToken(env.SESSION_SECRET);
 });
 
@@ -54,9 +54,13 @@ it("does nothing for anyone but the developer, on any path", async () => {
       Object.keys(methods).map((method) => ({ method: method.toUpperCase(), path })),
     )
     .filter(({ path }) => path !== "/v1/sessions");
-  expect(all).toHaveLength(14);
+  expect(all).toHaveLength(18);
   for (const { method, path } of all) {
-    const at = path.replace("{task}", "app-1").replace("{question}", "1").replace("{wait}", "1");
+    const at = path
+      .replace("{task}", "app-1")
+      .replace("{question}", "1")
+      .replace("{wait}", "1")
+      .replace("{connection}", "1");
     const body = method === "GET" ? undefined : {};
     expect(await send(method, at, body, "someone")).toEqual([401, { code: "signedOut" }]);
   }

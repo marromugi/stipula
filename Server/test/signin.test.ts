@@ -39,7 +39,7 @@ let count = 0;
 let app: ReturnType<typeof appFor>;
 let apple: CryptoKeyPair;
 beforeEach(async () => {
-  app = appFor(exports.TaskStore.getByName(`signin-${count++}`), env);
+  app = appFor(exports.TaskStore.getByName(`signin-${count++}`), () => Promise.resolve(), env);
   const made = await pair();
   if (!("privateKey" in made)) throw new Error("not a pair");
   apple = made;
@@ -109,7 +109,7 @@ it("lets nobody in while the developer is not set", async () => {
     { ...env, DEVELOPER_APPLE_ID: "not set yet" },
     missing,
   ]) {
-    app = appFor(exports.TaskStore.getByName("unset"), unset as Env);
+    app = appFor(exports.TaskStore.getByName("unset"), () => Promise.resolve(), unset as Env);
     expect((await signIn(await vouched())).status).toBe(403);
   }
 });

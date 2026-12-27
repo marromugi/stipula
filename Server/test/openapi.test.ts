@@ -4,7 +4,7 @@ import { appFor } from "../src/app";
 import written from "../openapi.json";
 
 it("is written in openapi.json as the server serves it", async () => {
-  const app = appFor(exports.TaskStore.getByName("openapi"), env);
+  const app = appFor(exports.TaskStore.getByName("openapi"), () => Promise.resolve(), env);
   const served = await app.request("/openapi.json");
   await expect(`${JSON.stringify(await served.json(), undefined, 2)}\n`).toMatchFileSnapshot(
     "../openapi.json",
