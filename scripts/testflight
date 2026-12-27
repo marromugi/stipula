@@ -1,0 +1,82 @@
+#!/bin/sh
+# Sends the current commit to TestFlight, for internal testing only. Works on a Mac with Xcode and xcodegen.
+#
+#   scripts/testflight             archive and upload
+#   scripts/testflight --dry-run   archive and sign, without uploading
+#
+# What must not be public is read from ~/.config/stipula/app.env:
+#   ASC_KEY_ID=...        an App Store Connect API key, kept as ~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8
+#   ASC_ISSUER_ID=...
+#   DEVELOPMENT_TEAM=...
+#   STIPULA_HOST=...      where the server is, without https://
+set -eu
+cd "$(dirname "$0")/.."
+
+case "${1:-}" in
+  "") destination=upload ;;
+  --dry-run) destination=export ;;
+  *) echo "usage: scripts/testflight [--dry-run]" >&2; exit 2 ;;
+esac
+if [ -n "$(git status --porcelain)" ]; then
+  echo "commit first: a build has to match a commit" >&2
+  exit 1
+fi
+settings="$HOME/.config/stipula/app.env"
+[ -f "$settings" ] || { echo "missing $settings: see the top of this script" >&2; exit 1; }
+. "$settings"
+key="$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID:?}.p8"
+[ -f "$key" ] || { echo "missing the key that ASC_KEY_ID names" >&2; exit 1; }
+set -- -allowProvisioningUpdates -authenticationKeyPath "$key" \
+  -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "${ASC_ISSUER_ID:?}"
+
+# What a tool said, only when it failed, without what must not be public: it may be pasted somewhere.
+run() {
+  log=$1
+  shift
+  "$@" > "$log" 2>&1 && return
+  { grep -iE 'error|failed' "$log" || tail -n 20 "$log"; } | sed \
+    -e "s|$HOME|~|g" -e "s|$ASC_KEY_ID|<key>|g" -e "s|$ASC_ISSUER_ID|<issuer>|g" \
+    -e "s|${DEVELOPMENT_TEAM:?}|<team>|g" -e "s|${STIPULA_HOST:?}|<host>|g" >&2
+  return 1
+}
+
+build=$(date -u +%Y%m%d.%H%M%S)
+commit=$(git rev-parse --short HEAD)
+out=.build/testflight
+rm -rf "$out"
+mkdir -p "$out"
+
+scripts/check-words
+xcodegen generate --quiet
+# The versions the tests ran with, and no others.
+resolved=Stipula.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+mkdir -p "$resolved"
+cp Packages/Stipula/Package.resolved "$resolved/"
+echo "archiving $commit as build $build"
+run "$out/archive.log" xcodebuild archive -project Stipula.xcodeproj -scheme Stipula \
+  -configuration Release -onlyUsePackageVersionsFromResolvedFile \
+  -destination 'generic/platform=iOS' -derivedDataPath "$out/derived" \
+  -archivePath "$out/Stipula.xcarchive" "$@" \
+  CURRENT_PROJECT_VERSION="$build" DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" STIPULA_HOST="$STIPULA_HOST"
+if [ -n "$(git status --porcelain)" ] || [ "$(git rev-parse --short HEAD)" != "$commit" ]; then
+  echo "something changed while it was built: start again" >&2
+  exit 1
+fi
+
+cat > "$out/options.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>method</key><string>app-store-connect</string>
+  <key>destination</key><string>$destination</string>
+  <key>teamID</key><string>$DEVELOPMENT_TEAM</string>
+  <key>testFlightInternalTestingOnly</key><true/>
+  <key>manageAppVersionAndBuildNumber</key><false/>
+</dict>
+</plist>
+PLIST
+run "$out/export.log" xcodebuild -exportArchive -archivePath "$out/Stipula.xcarchive" \
+  -exportOptionsPlist "$out/options.plist" -exportPath "$out/export" "$@"
+[ "$destination" = export ] && echo "signed $commit as build $build, not uploaded" && exit
+echo "sent $commit as build $build: Apple takes some minutes before it can be installed"

@@ -17,6 +17,7 @@ jobs:
         with: { fetch-depth: 0 }
       - run: scripts/check-public
       - run: scripts/test-deploy
+      - run: scripts/check-words
 
   server:
     runs-on: ubuntu-latest
@@ -32,3 +33,16 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: pnpm test
+
+  # What the app knows and does. Its screens need a Mac, and are built by scripts/testflight.
+  app:
+    runs-on: ubuntu-latest
+    container: swift:6.2-noble
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - run: swift test --package-path Packages/Stipula
+      # Server/openapi.json and the code written from it have to change together.
+      - run: scripts/generate-client
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE" && git add -A && git diff --cached --exit-code
+      - run: swift format lint --strict -r App Packages/Stipula/Sources/Screens Packages/Stipula/Sources/Stipula Packages/Stipula/Tests

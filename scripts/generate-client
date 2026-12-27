@@ -1,0 +1,8 @@
+#!/bin/sh
+# Writes the iPhone's side of Server/openapi.json. Run it after `pnpm openapi`.
+set -eu
+cd "$(dirname "$0")/.."
+swift run --package-path scripts/client-generator swift-openapi-generator generate \
+  --config scripts/client-generator/config.yaml \
+  --output-directory Packages/Stipula/Sources/ServerAPI \
+  Server/openapi.json

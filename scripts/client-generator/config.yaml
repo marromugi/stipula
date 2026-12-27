@@ -1,0 +1,7 @@
+generate:
+  - types
+  - client
+accessModifier: package
+namingStrategy: idiomatic
+additionalFileComments:
+  - swift-format-ignore-file
