@@ -102,6 +102,18 @@ it("takes only Apple's word, for this app and this attempt", async () => {
   expect((await signIn(await vouched())).status).toBe(200);
 });
 
+it("lets nobody in while the developer is not set", async () => {
+  const missing: Partial<Env> = { ...env, DEVELOPER_APPLE_ID: undefined };
+  for (const unset of [
+    { ...env, DEVELOPER_APPLE_ID: "" },
+    { ...env, DEVELOPER_APPLE_ID: "not set yet" },
+    missing,
+  ]) {
+    app = appFor(exports.Ledger.getByName("unset"), unset as Env);
+    expect((await signIn(await vouched())).status).toBe(403);
+  }
+});
+
 it("takes only its own tokens, while they last", async () => {
   const lasting = { sub: "developer", exp: seconds() + 60 };
   const secret = env.SESSION_SECRET;
