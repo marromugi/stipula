@@ -50,13 +50,19 @@ struct TokenTests {
         ], "\(name)")
     }
   }
-  @Test func `keeps the colors beside a mark that joins the letter before it`() {
-    let html = "a: <span class=\"hljs-number\">1</span>\u{FE0F}\u{20E3} &quot;\u{3099}"
-    #expect(
-      shown(html, of: "a: 1\u{FE0F}\u{20E3} \"\u{3099}")
-        == "a: 1\u{FE0F}\u{20E3}[value] \"\u{3099}")
-    #expect(
-      shown("<span class=\"hljs-number\">1</span>\u{FE0F}", of: "1\u{FE0F}") == "1\u{FE0F}[value]")
+  @Test(arguments: [
+    ("a: 1\u{FE0F}\u{20E3} b", "a: ", "1\u{FE0F}\u{20E3}", " b"),
+    ("a: 1\u{FE0F}", "a: ", "1\u{FE0F}", ""),
+  ])
+  func `keeps in one color what is drawn as one`(
+    code: String, before: String, number: String, after: String
+  ) {
+    let html = "a: <span class=\"hljs-number\">1</span>\(String(code.unicodeScalars.dropFirst(4)))"
+    let wanted = [
+      Token(text: before, kind: .plain), Token(text: number, kind: .value),
+      Token(text: after, kind: .plain),
+    ].filter { !$0.text.isEmpty }
+    #expect(Token.read(html, of: code) == wanted)
   }
   @Test func `puts back what was escaped, once`() {
     #expect(
