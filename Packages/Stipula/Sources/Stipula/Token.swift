@@ -1,3 +1,5 @@
+internal import Foundation
+
 /// Some letters of a code that are colored the same way.
 package nonisolated struct Token: Equatable, Sendable {
   package enum Kind: Sendable {
@@ -11,11 +13,12 @@ package nonisolated struct Token: Equatable, Sendable {
   package static func read(_ html: String, of code: String) -> [Token]? {
     var tokens: [Token] = []
     var kinds: [Kind] = [.plain]
-    var rest = html[...]
+    // By scalars, as a `>` and a mark that belongs on the letter before it are one character.
+    var rest = html.unicodeScalars[...]
     while let next = rest.first {
       if next == "<" {
         guard let end = rest.firstIndex(of: ">") else { return nil }
-        let tag = rest[..<end]
+        let tag = String(rest[..<end])
         rest = rest[rest.index(after: end)...]
         if tag == "</span" {
           guard kinds.count > 1 else { return nil }
@@ -27,7 +30,7 @@ package nonisolated struct Token: Equatable, Sendable {
       } else {
         let letters = rest.prefix { $0 != "<" }
         rest = rest[letters.endIndex...]
-        tokens.append(Token(text: letters.unescaped(), kind: kinds[kinds.count - 1]))
+        tokens.append(Token(text: String(letters).unescaped(), kind: kinds[kinds.count - 1]))
       }
     }
     let isWhole = tokens.lazy.map(\.text).joined().utf8.elementsEqual(code.utf8)
@@ -53,10 +56,10 @@ extension Token.Kind {
   }
 }
 
-extension Substring {
+extension String {
   /// The five that highlight.js escapes. `&` comes last, or `&amp;lt;` would become `<`.
   fileprivate nonisolated func unescaped() -> String {
-    String(self).replacing("&lt;", with: "<").replacing("&gt;", with: ">")
-      .replacing("&quot;", with: "\"").replacing("&#x27;", with: "'").replacing("&amp;", with: "&")
+    [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#x27;", "'"), ("&amp;", "&")]
+      .reduce(self) { $0.replacingOccurrences(of: $1.0, with: $1.1, options: .literal) }
   }
 }

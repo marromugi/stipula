@@ -34,6 +34,26 @@ struct TokenTests {
     let html = #"<span class="hljs-comment">/// <span class="hljs-doctag">- a:</span> b</span>"#
     #expect(shown(html, of: "/// - a: b") == "/// [comment]- a:[comment] b[comment]")
   }
+  @Test(arguments: [
+    ("comment quote meta", Token.Kind.comment),
+    ("keyword selector-tag name deletion", .keyword),
+    ("title section type built_in attr attribute selector-class selector-id", .name),
+    ("string regexp char code addition", .string),
+    ("number literal symbol bullet link variable template-variable", .value),
+    ("subst params operator", .plain),
+  ])
+  func `colors each part that highlight.js names`(names: String, kind: Token.Kind) {
+    for name in names.split(separator: " ") {
+      #expect(
+        Token.read("<span class=\"hljs-\(name)\">a</span>", of: "a") == [
+          Token(text: "a", kind: kind)
+        ], "\(name)")
+    }
+  }
+  @Test func `keeps the colors beside a mark that joins the letter before it`() {
+    let html = "a: <span class=\"hljs-number\">1</span>\u{FE0F}\u{20E3} &quot;\u{3099}"
+    #expect(Token.read(html, of: "a: 1\u{FE0F}\u{20E3} \"\u{3099}")?.count == 3)
+  }
   @Test func `puts back what was escaped, once`() {
     #expect(
       shown("&lt;a&gt; &amp;&amp; &quot;&#x27; &amp;lt;", of: "<a> && \"' &lt;")

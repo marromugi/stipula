@@ -7,7 +7,8 @@ extension Color {
 }
 
 extension Color {
-  /// Every one is read at 4.5 to 1 or more on code over the mist. None is near `signal`.
+  /// Every one is read at 4.5 to 1 or more on code over the mist, but for
+  /// a few spots while the mist is lit. None is near `signal`.
   static func code(_ kind: Token.Kind, isDark: Bool) -> Color? {
     switch kind {
     case .plain: nil

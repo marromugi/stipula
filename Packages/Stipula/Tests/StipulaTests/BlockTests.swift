@@ -129,7 +129,7 @@ struct BlockTests {
   }
   @Test(arguments: [
     ("swift", "swift"), ("ts:src/a.ts", "ts"), ("js title=\"a b\"", "js"), ("{.py}", "py"),
-    ("c++", "c++"), ("", nil), (":a", "a"),
+    ("c++", "c++"), ("js,ignore", "js"), ("a~b", "a~b"), ("", nil), (":a", "a"),
   ])
   func `finds the language that a fence names`(words: String, language: String?) {
     #expect(Block.read("```\(words)\na\n```") == [.code("a", language: language)])
