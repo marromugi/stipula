@@ -17,7 +17,7 @@ private struct Blocks: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: spacing) {
-      // Nothing in a block has state, so its place is enough to know it by.
+      // Only code has state, and starts it over when it changes, so its place is enough to know it by.
       ForEach(blocks.indices, id: \.self) { BlockView(block: blocks[$0]) }
     }
   }
@@ -25,8 +25,6 @@ private struct Blocks: View {
 
 private struct BlockView: View {
   let block: Block
-  /// From the top of a line of code to what its letters stand on.
-  @ScaledMetric(relativeTo: .footnote) private var ascent = 12.5
 
   var body: some View {
     switch block {
@@ -44,15 +42,34 @@ private struct BlockView: View {
       Blocks(blocks: blocks)
         .padding(.leading, 12)
         .overlay(alignment: .leading) { Rectangle().fill(.tertiary).frame(width: 2) }
-    case .code(let code):
-      ScrollView(.horizontal) {
-        Text(code).font(.footnote.monospaced()).lineSpacing(2).padding(12)
-      }
-      // The mark of a list stands by the first line, not by the foot of the whole.
-      .alignmentGuide(.firstTextBaseline) { [ascent] _ in 12 + ascent }
-      .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-      .background(.primary.opacity(0.06), in: .rect(cornerRadius: 8))
+    case .code(let code, let language):
+      CodeView(code: code, language: language).id([code, language])
     case .rule: Divider()
+    }
+  }
+}
+
+/// Code, in one color until its parts are told apart.
+private struct CodeView: View {
+  let code: String
+  let language: String?
+  @State private var tokens: [Token]?
+  @Environment(\.colorScheme) private var colorScheme
+  /// From the top of a line of code to what its letters stand on.
+  @ScaledMetric(relativeTo: .footnote) private var ascent = 12.5
+
+  var body: some View {
+    ScrollView(.horizontal) {
+      Text(tokens.map { AttributedString($0, isDark: colorScheme == .dark) } ?? .init(code))
+        .font(.footnote.monospaced()).lineSpacing(2).padding(12)
+    }
+    // The mark of a list stands by the first line, not by the foot of the whole.
+    .alignmentGuide(.firstTextBaseline) { [ascent] _ in 12 + ascent }
+    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+    .background(.primary.opacity(0.06), in: .rect(cornerRadius: 8))
+    .task {
+      guard let language else { return }
+      tokens = await Highlighter.shared.tokens(of: code, in: language)
     }
   }
 }
@@ -79,6 +96,14 @@ private struct ItemView: View {
 }
 
 extension AttributedString {
+  fileprivate init(_ tokens: [Token], isDark: Bool) {
+    self = tokens.reduce(into: AttributedString()) { text, token in
+      var added = AttributedString(token.text)
+      added.foregroundColor = .code(token.kind, isDark: isDark)
+      text += added
+    }
+  }
+
   fileprivate init(_ pieces: [Piece]) {
     self = pieces.reduce(into: AttributedString()) { text, piece in
       var added = AttributedString(piece.text)

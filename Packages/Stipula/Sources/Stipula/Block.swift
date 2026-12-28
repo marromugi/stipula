@@ -7,8 +7,8 @@ package nonisolated indirect enum Block: Equatable, Sendable {
   case paragraph([Piece])
   case list([Item])
   case quote([Block])
-  /// Shown letter by letter: code, and a table.
-  case code(String)
+  /// Shown letter by letter: code, and a table. Only code whose fence says it has a language.
+  case code(String, language: String? = nil)
   case rule
 
   package struct Item: Equatable, Sendable {
@@ -72,7 +72,9 @@ private nonisolated struct Reader {
     case let code as CodeBlock:
       // Words right after the fence are no part of the code, and with no code they are all there is.
       if code.code.isEmpty { return .code(source(of: markup)) }
-      return .code(code.code.asWritten().trimmingSuffix(while: \.isNewline))
+      return .code(
+        code.code.asWritten().trimmingSuffix(while: \.isNewline),
+        language: code.language?.asWritten().languageOfFence())
     case is ThematicBreak: return .rule
     case is Table: return .code(source(of: markup))
     default: return .paragraph([Piece(text: source(of: markup))])
@@ -132,6 +134,14 @@ private nonisolated struct Reader {
       return shown.map { Piece(text: $0.text, style: $0.style, link: url) }
     }
     return shown.map(\.text).joined() == address ? shown : shown + [Piece(text: " (\(address))")]
+  }
+}
+
+extension String {
+  /// `swift` of `swift:App.swift`, `swift title="App"` and `{.swift}`.
+  fileprivate nonisolated func languageOfFence() -> String? {
+    split { $0.isWhitespace || ":,{}".contains($0) }.first
+      .map { String($0.trimmingPrefix(".")) }
   }
 }
 

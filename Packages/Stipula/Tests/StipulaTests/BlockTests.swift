@@ -45,7 +45,7 @@ struct BlockTests {
     #expect(
       Block.read(text) == [
         .heading(level: 1, [Piece(text: "題")]), .heading(level: 3, [Piece(text: "小さい題")]), .rule,
-        .code("let a = \"*b*\"\n\n  c"),
+        .code("let a = \"*b*\"\n\n  c", language: "swift"),
       ])
   }
   @Test func `reads lists, inside each other and with boxes`() {
@@ -126,6 +126,13 @@ struct BlockTests {
       Block.read("- [確認]: 済") == [
         .list([.init(mark: .bullet, blocks: [.paragraph([Piece(text: "[確認]: 済")])])])
       ])
+  }
+  @Test(arguments: [
+    ("swift", "swift"), ("ts:src/a.ts", "ts"), ("js title=\"a b\"", "js"), ("{.py}", "py"),
+    ("c++", "c++"), ("", nil), (":a", "a"),
+  ])
+  func `finds the language that a fence names`(words: String, language: String?) {
+    #expect(Block.read("```\(words)\na\n```") == [.code("a", language: language)])
   }
   @Test func `keeps code as it is written`() {
     #expect(

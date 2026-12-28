@@ -41,6 +41,10 @@ let package = Package(
   package.targets.append(
     .target(
       name: "Screens", dependencies: ["Stipula"],
-      resources: [.process("Localizable.xcstrings"), .process("Mist.metal")],
+      resources: [
+        .process("Localizable.xcstrings"), .process("Mist.metal"),
+        // highlight.min.js of the npm package @highlightjs/cdn-assets, as it is, with its license.
+        .process("HighlightJS"),
+      ],
       swiftSettings: mainActor))
 #endif
