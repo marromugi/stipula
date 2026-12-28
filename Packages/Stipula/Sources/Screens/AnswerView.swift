@@ -71,7 +71,7 @@ struct AnswerView: View {
     .buttonStyle(WideButtonStyle(isMain: isRecommended))
     .accessibilityLabel(isRecommended ? "\(option), \(words("Recommended"))" : option)
     .alert(
-      words("Send this answer?"),
+      asks,
       isPresented: .init {
         chosen == option
       } set: {
@@ -81,15 +81,20 @@ struct AnswerView: View {
       Button(words("Cancel"), role: .cancel) {}
       Button(isLong(option) ? words("Send") : words("Send “\(option)”")) { send(option) }
     } message: {
-      warning(before: [isLong(option) ? option : nil, takesWords ? written : nil])
+      alsoSent(isLong(option) ? option : nil, takesWords ? written : nil)
     }
   }
 
+  /// With large letters the end of a long window is cut, so what can't be undone is said first.
+  private var asks: String {
+    let ask = words("Send this answer?")
+    return question.kind == .approval
+      ? "\(words("This spends money or can’t be undone."))\n\(ask)" : ask
+  }
+
   /// All that is sent beside what the button says, in one text, as the window shows only one.
-  @ViewBuilder private func warning(before sent: [String?]) -> some View {
-    let undoable =
-      question.kind == .approval ? words("This spends money or can’t be undone.") : nil
-    let lines = (sent + [undoable]).compactMap(\.self).filter { !$0.isEmpty }
+  @ViewBuilder private func alsoSent(_ sent: String?...) -> some View {
+    let lines = sent.compactMap(\.self).filter { !$0.isEmpty }
     if !lines.isEmpty { Text(verbatim: lines.joined(separator: "\n\n")) }
   }
 
@@ -113,18 +118,18 @@ struct AnswerView: View {
         Button {
           isSendingWords = true
         } label: {
-          Image(systemName: "arrow.up").font(.footnote.weight(.semibold))
+          Image(systemName: "arrow.up").font(.footnote.weight(.semibold)).keepsInShape()
             .foregroundStyle(Ink(isOnButton: true))
             .frame(width: 32, height: 32).background(Ink(), in: .circle)
             .frame(minWidth: 44, minHeight: 36)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(words("Send"))
-        .alert(words("Send this answer?"), isPresented: $isSendingWords) {
+        .alert(asks, isPresented: $isSendingWords) {
           Button(words("Cancel"), role: .cancel) {}
           Button(words("Send")) { send(nil) }
         } message: {
-          warning(before: [written])
+          alsoSent(written)
         }
       }
     }
