@@ -13,6 +13,7 @@ let package = Package(
     .package(url: "https://github.com/apple/swift-openapi-runtime", exact: "1.13.4"),
     .package(url: "https://github.com/apple/swift-openapi-urlsession", exact: "1.4.0"),
     .package(url: "https://github.com/apple/swift-http-types", exact: "1.9.0"),
+    .package(url: "https://github.com/swiftlang/swift-markdown", exact: "0.9.0"),
   ],
   targets: [
     // Written by scripts/generate-client.
@@ -24,6 +25,7 @@ let package = Package(
         "ServerAPI", runtime,
         .product(name: "OpenAPIURLSession", package: "swift-openapi-urlsession"),
         .product(name: "HTTPTypes", package: "swift-http-types"),
+        .product(name: "Markdown", package: "swift-markdown"),
       ],
       swiftSettings: mainActor),
     .testTarget(
