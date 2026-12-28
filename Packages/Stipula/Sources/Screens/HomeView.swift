@@ -6,12 +6,8 @@ struct HomeView: View {
   @State private var place = Place.home
   /// Counts up when a tab is started over.
   @State private var rounds: [Place: Int] = [:]
-  private let signOut: () -> Void
 
-  init(desk: Desk, signOut: @escaping () -> Void) {
-    _desk = State(initialValue: desk)
-    self.signOut = signOut
-  }
+  init(desk: Desk) { _desk = State(initialValue: desk) }
 
   var body: some View {
     TabView(selection: $place) {
@@ -25,7 +21,6 @@ struct HomeView: View {
         }
       }
     }
-    .environment(\.signOut, signOut)
     .environment(
       \.place,
       .init {
@@ -95,7 +90,6 @@ enum Screen: Hashable {
 
 extension EnvironmentValues {
   @Entry var place: Binding<Place> = .constant(.home)
-  @Entry var signOut: () -> Void = {}
 }
 
 extension View {

@@ -4,7 +4,7 @@ import SwiftUI
 struct AgentsView: View {
   let desk: Desk
   @State private var opened: Connection?
-  @Environment(\.signOut) private var signOut
+  @Environment(Account.self) private var account
 
   var body: some View {
     Cards(desk: desk) {
@@ -37,7 +37,7 @@ struct AgentsView: View {
         )
         .frame(maxWidth: .infinity, minHeight: 260)
       }
-      Button(words("Sign out"), action: signOut)
+      Button(words("Sign out"), action: account.signOut)
         .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity, minHeight: 44)
@@ -59,7 +59,7 @@ struct AgentsView: View {
   }
 }
 
-extension Connection: @retroactive Identifiable {}
+extension Connection: Identifiable {}
 
 private struct AgentSheet: View {
   let connection: Connection
@@ -135,7 +135,7 @@ struct AgentFace: View {
     AsyncImage(url: address) { image in
       image.resizable().scaledToFill()
     } placeholder: {
-      Icon(.agent, size: size * 0.5).foregroundStyle(.secondary)
+      Icon(.agent, size: size * 0.5).keepsInShape().foregroundStyle(.secondary)
         .frame(width: size, height: size)
         .background(.primary.opacity(0.1))
     }

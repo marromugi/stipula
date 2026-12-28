@@ -19,19 +19,6 @@ struct AnswerView: View {
       if takesWords { ownWords }
     }
     .disabled(desk.busy.contains(.question(question.id)))
-    .confirmationDialog(
-      words("Send this answer?"),
-      isPresented: .init {
-        chosen != nil
-      } set: {
-        if !$0 { chosen = nil }
-      },
-      titleVisibility: .visible, presenting: chosen
-    ) { option in
-      Button(words("Send “\(option)”")) { send(option) }
-    } message: { option in
-      if question.kind == .approval { Text(words("This spends money or can’t be undone.")) }
-    }
   }
 
   /// Two that are short stand side by side.
@@ -82,7 +69,24 @@ struct AnswerView: View {
     }
     .buttonStyle(WideButtonStyle(isMain: isRecommended))
     .accessibilityLabel(isRecommended ? "\(option), \(words("Recommended"))" : option)
+    .confirmationDialog(
+      words("Send this answer?"),
+      isPresented: .init {
+        chosen == option
+      } set: {
+        if !$0 { chosen = nil }
+      },
+      titleVisibility: .visible
+    ) {
+      Button(isLong(option) ? words("Send") : words("Send “\(option)”")) { send(option) }
+    } message: {
+      if isLong(option) { Text(option) }
+      if question.kind == .approval { Text(words("This spends money or can’t be undone.")) }
+    }
   }
+
+  /// The button of the window keeps to one line, so a long answer stands over it in full.
+  private func isLong(_ option: String) -> Bool { option.count > 16 }
 
   @ViewBuilder private func star(_ index: Int) -> some View {
     if index == question.recommended {
@@ -102,8 +106,8 @@ struct AnswerView: View {
           send(nil)
         } label: {
           Image(systemName: "arrow.up").font(.footnote.weight(.semibold))
-            .foregroundStyle(.background)
-            .frame(width: 32, height: 32).background(.primary, in: .circle)
+            .foregroundStyle(Ink(isOnButton: true))
+            .frame(width: 32, height: 32).background(Ink(), in: .circle)
             .frame(minWidth: 44, minHeight: 36)
         }
         .buttonStyle(.plain)

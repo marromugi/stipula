@@ -173,7 +173,7 @@ struct ProjectView: View {
         Button {
           showsWaiting = true
         } label: {
-          Text(words("Not ready to start")) + Text(verbatim: " \(waiting.count)")
+          Text(verbatim: "\(words("Not ready to start")) \(waiting.count)")
         }
         .font(.subheadline.weight(.semibold))
         .buttonStyle(.glass)

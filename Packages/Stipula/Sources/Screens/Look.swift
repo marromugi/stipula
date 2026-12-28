@@ -45,6 +45,16 @@ struct Meaning: ShapeStyle {
   }
 }
 
+/// What the main button is filled with, or what is written on it. On glass `.primary` and
+/// `.background` turn gray, as if the button were off.
+struct Ink: ShapeStyle {
+  var isOnButton = false
+
+  func resolve(in environment: EnvironmentValues) -> Color {
+    (environment.colorScheme == .dark) == isOnButton ? .black : .white
+  }
+}
+
 /// How a task stands, as a dot beside the word for it.
 struct Dot: View {
   let meaning: Meaning?
@@ -186,7 +196,7 @@ struct RoundLabel: View {
   let glyph: Glyph
 
   var body: some View {
-    Icon(glyph, size: 18)
+    Icon(glyph, size: 18).keepsInShape()
       .frame(width: 44, height: 44)
       .contentShape(.circle)
       .glassEffect(.regular.interactive(), in: .circle)
@@ -203,12 +213,15 @@ struct WideButtonStyle: ButtonStyle {
       .font(.subheadline.weight(.semibold))
       .foregroundStyle(
         isMain
-          ? AnyShapeStyle(.background)
+          ? AnyShapeStyle(Ink(isOnButton: true))
           : configuration.role == .destructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary)
       )
       .padding(.horizontal, 16).padding(.vertical, 10)
       .frame(maxWidth: .infinity, minHeight: 44)
-      .background(.primary.opacity(isMain ? 1 : 0.1), in: .rect(cornerRadius: 22))
+      .background(
+        isMain ? AnyShapeStyle(Ink()) : AnyShapeStyle(.primary.opacity(0.1)),
+        in: .rect(cornerRadius: 22)
+      )
       .contentShape(.rect(cornerRadius: 22))
       .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.35)
   }

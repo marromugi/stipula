@@ -12,7 +12,7 @@ struct WaitingView: View {
       if desk.waiting > 0 {
         HStack(spacing: 8) {
           Dot(meaning: .waiting)
-          Text(words("Waiting for you")) + Text(verbatim: " \(desk.waiting)")
+          Text(verbatim: "\(words("Waiting for you")) \(desk.waiting)")
         }
         .font(.subheadline.weight(.semibold))
         .padding(.leading, 8).frame(minHeight: 44)
@@ -123,13 +123,19 @@ struct StartedRow: View {
     NavigationLink(value: Screen.task(open.task.id)) {
       HStack(spacing: 14) {
         if let holder = open.holder {
-          Icon(Glyph(place: holder.place), size: 19).foregroundStyle(Meaning.working)
+          Icon(Glyph(place: holder.place), size: 19).keepsInShape()
+            .foregroundStyle(Meaning.working)
             .frame(width: 38, height: 38)
             .background(.primary.opacity(0.1), in: .circle)
         }
         VStack(alignment: .leading, spacing: 2) {
           Text(open.task.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-          Text(now).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+          HStack(spacing: 0) {
+            if let doing { Text(doing) }
+            // A long note is cut, and never the time after it.
+            if let seen { Text(verbatim: doing == nil ? seen : " · \(seen)").layoutPriority(1) }
+          }
+          .font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
         Spacer(minLength: 0)
       }
@@ -140,10 +146,9 @@ struct StartedRow: View {
     .buttonStyle(.plain)
   }
 
-  private var now: String {
-    let seen = open.holder.map { Date(milliseconds: $0.lastSeen).ago }
-    let doing = desk.past.notes[open.task.id]?.words.firstLine ?? open.holder?.place
-    return [doing, seen].compactMap(\.self).joined(separator: " · ")
+  private var seen: String? { open.holder.map { Date(milliseconds: $0.lastSeen).ago } }
+  private var doing: String? {
+    desk.past.notes[open.task.id]?.words.firstLine ?? open.holder?.place
   }
 }
 

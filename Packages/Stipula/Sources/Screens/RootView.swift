@@ -28,8 +28,9 @@ public struct RootView: View {
   public var body: some View {
     if let token = account.token {
       HomeView(
-        desk: Desk(server: server.signed(with: token), signedOut: { account.refused(token) }),
-        signOut: account.signOut)
+        desk: Desk(server: server.signed(with: token), signedOut: { account.refused(token) })
+      )
+      .environment(account)
     } else {
       SignInView(account: account)
     }

@@ -28,7 +28,7 @@ struct EventRow: View {
 
   var body: some View {
     HStack(alignment: .top, spacing: 14) {
-      Icon(event.glyph, size: 17)
+      Icon(event.glyph, size: 17).keepsInShape()
         .foregroundStyle(event.meaning.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary))
         .frame(width: 33, height: 33)
         .background(

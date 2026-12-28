@@ -44,6 +44,11 @@ enum Glyph: String, CaseIterable {
   #endif
 }
 
+extension View {
+  /// For an icon in a shape that stays the same size, which it would outgrow with the largest text.
+  func keepsInShape() -> some View { dynamicTypeSize(...DynamicTypeSize.xxLarge) }
+}
+
 /// Only for the look: what it stands for is said by the words beside it or by its button.
 struct Icon: View {
   private let glyph: Glyph
