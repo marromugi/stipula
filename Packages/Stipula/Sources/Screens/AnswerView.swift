@@ -70,15 +70,15 @@ struct AnswerView: View {
     }
     .buttonStyle(WideButtonStyle(isMain: isRecommended))
     .accessibilityLabel(isRecommended ? "\(option), \(words("Recommended"))" : option)
-    .confirmationDialog(
+    .alert(
       words("Send this answer?"),
       isPresented: .init {
         chosen == option
       } set: {
         if !$0 { chosen = nil }
-      },
-      titleVisibility: .visible
+      }
     ) {
+      Button(words("Cancel"), role: .cancel) {}
       Button(isLong(option) ? words("Send") : words("Send “\(option)”")) { send(option) }
     } message: {
       warning(before: [isLong(option) ? option : nil, takesWords ? written : nil])
@@ -120,9 +120,8 @@ struct AnswerView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(words("Send"))
-        .confirmationDialog(
-          words("Send this answer?"), isPresented: $isSendingWords, titleVisibility: .visible
-        ) {
+        .alert(words("Send this answer?"), isPresented: $isSendingWords) {
+          Button(words("Cancel"), role: .cancel) {}
           Button(words("Send")) { send(nil) }
         } message: {
           warning(before: [written])

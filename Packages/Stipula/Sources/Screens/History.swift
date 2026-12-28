@@ -88,7 +88,7 @@ extension Event {
     case .waitAdded: words("Wait added")
     case .targetEnded(let event):
       event.detail.how == .done
-        ? words("\(event.detail.onTask) is done") : words("\(event.detail.onTask) was dropped")
+        ? words("“\(event.detail.onTask)” is done") : words("“\(event.detail.onTask)” was dropped")
     case .waitRemoved: words("Wait removed")
     case .claimEnded: words("Work stopped")
     case .noted: words("Note")

@@ -34,13 +34,13 @@
         }
       }
     },
-    "%@ is done": {
+    "“%@” is done": {
       "extractionState": "manual",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@が完了"
+            "value": "「%@」が完了"
           }
         }
       }
@@ -67,13 +67,13 @@
         }
       }
     },
-    "%@ was dropped": {
+    "“%@” was dropped": {
       "extractionState": "manual",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@は中止されました"
+            "value": "「%@」は中止されました"
           }
         }
       }
@@ -1277,13 +1277,13 @@
         }
       }
     },
-    "Waits for %@": {
+    "Waits for “%@”": {
       "extractionState": "manual",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@を待っています"
+            "value": "「%@」を待っています"
           }
         }
       }

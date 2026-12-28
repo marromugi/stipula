@@ -49,7 +49,7 @@ struct TaskView: View {
     }
     .scrollDismissesKeyboard(.interactively)
     .safeAreaBar(edge: .bottom) { if task.reading != nil { PartsBar(open: $part) } }
-    .navigationTitle(status?.title ?? task.id)
+    .navigationTitle(status?.title ?? desk.title(of: task.id) ?? task.id)
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
       .toolbarVisibility(.hidden, for: .tabBar)
@@ -160,6 +160,12 @@ struct TaskView: View {
             height = $0
           }
           .frame(maxHeight: 260, alignment: .top).clipped()
+          // Without it, a line cut through its middle looks like a fault.
+          .mask {
+            LinearGradient(
+              colors: [.black, height > 260 ? .clear : .black],
+              startPoint: .init(x: 0.5, y: 0.75), endPoint: .bottom)
+          }
         if height > 260 {
           Button(words("Read all of it")) { part = .words }.buttonStyle(WideButtonStyle())
         }
@@ -405,8 +411,8 @@ private struct WaitLabel: View {
   /// Its title, or its id until that is read.
   private func name(of task: String) -> String { desk.title(of: task) ?? task }
   private var title: String? {
-    if wait.isBroken { return words("\(name(of: wait.onTask ?? "")) was dropped") }
-    if let task = wait.onTask { return words("Waits for \(name(of: task))") }
+    if wait.isBroken { return words("“\(name(of: wait.onTask ?? ""))” was dropped") }
+    if let task = wait.onTask { return words("Waits for “\(name(of: task))”") }
     return wait.until.map {
       words(
         "Waits until \(Date(milliseconds: $0).formatted(date: .abbreviated, time: .shortened))")

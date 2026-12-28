@@ -149,7 +149,7 @@ struct StartedRow: View {
 
   private var seen: String? { open.holder.map { Date(milliseconds: $0.lastSeen).ago } }
   private var doing: String? {
-    desk.past.notes[open.task.id]?.words.firstLine ?? open.holder?.place
+    desk.past.notes[open.task.id]?.words.firstLine
   }
 }
 
