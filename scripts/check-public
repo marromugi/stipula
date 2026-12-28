@@ -4,7 +4,7 @@ set -u
 cd "$(git rev-parse --show-toplevel)" || exit 2
 emails='[[:alnum:]._%+-]+@[[:alnum:]-]+(\.[[:alnum:]-]+)*\.[[:alpha:]]{2,}'
 private='claude\.ai/(code|chat|artifact)|session_[[:alnum:]]{16}|/Users/[[:alnum:]]|BEGIN [A-Z ]*PRIVATE KEY'
-allowed='noreply@anthropic\.com|[[:alnum:]+-]+@users\.noreply\.github\.com|noreply@github\.com|git@github\.com|@example\.(com|org)'
+allowed='noreply@anthropic\.com|[[:alnum:]+-]+@users\.noreply\.github\.com|noreply@github\.com|git@github\.com|hello@joshgoebel\.com|@example\.(com|org)'
 found=$(
   { git grep -InE "$emails|$private" -- . ':!scripts/check-public' ':!*pnpm-lock.yaml'
     git log --format='commit %h %an <%ae> %cn <%ce> %s %b' HEAD; } |

@@ -6,6 +6,25 @@ extension Color {
   static let signal = Color(red: 1, green: 0.42, blue: 0.17)
 }
 
+extension Color {
+  /// Every one is read at 4.5 to 1 or more on code over the mist, but for
+  /// a few spots while the mist is lit. None is near `signal`.
+  static func code(_ kind: Token.Kind, isDark: Bool) -> Color? {
+    switch kind {
+    case .plain: nil
+    case .comment: isDark ? Color(white: 0.8) : Color(white: 0.31)
+    case .keyword:
+      isDark ? Color(red: 1, green: 0.67, blue: 0.79) : Color(red: 0.63, green: 0.05, blue: 0.3)
+    case .name:
+      isDark ? Color(red: 0.81, green: 0.72, blue: 1) : Color(red: 0.35, green: 0.2, blue: 0.69)
+    case .string:
+      isDark ? Color(red: 0.56, green: 0.88, blue: 0.66) : Color(red: 0.07, green: 0.36, blue: 0.22)
+    case .value:
+      isDark ? Color(red: 0.55, green: 0.8, blue: 1) : Color(red: 0.03, green: 0.31, blue: 0.56)
+    }
+  }
+}
+
 extension Font {
   /// Headings are set in Mincho.
   static func mincho(_ size: CGFloat, relativeTo style: TextStyle) -> Font {
