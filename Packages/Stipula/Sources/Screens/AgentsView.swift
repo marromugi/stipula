@@ -16,9 +16,9 @@ struct AgentsView: View {
           HStack(spacing: 14) {
             AgentFace(domain: connection.domain)
             VStack(alignment: .leading, spacing: 2) {
-              Text(connection.name).font(.callout.weight(.semibold)).lineLimit(1)
+              Text(connection.name).font(.callout.weight(.semibold)).lineLimit(2)
               Text(verbatim: "\(origin(of: connection)) · \(used(connection))")
-                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                .font(.caption).foregroundStyle(Quiet()).lineLimit(2)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
@@ -38,7 +38,7 @@ struct AgentsView: View {
         .frame(maxWidth: .infinity, minHeight: 260)
       }
       Button(words("Sign out"), action: account.signOut)
-        .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+        .font(.footnote.weight(.semibold)).foregroundStyle(Quiet())
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity, minHeight: 44)
     }
@@ -108,7 +108,7 @@ private struct AgentSheet: View {
 
   private func line(_ name: String, _ value: String) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: 16) {
-      Text(name).foregroundStyle(.secondary)
+      Text(name).foregroundStyle(Quiet())
       Spacer()
       Text(value).fontWeight(.semibold).multilineTextAlignment(.trailing)
     }
@@ -135,7 +135,7 @@ struct AgentFace: View {
     AsyncImage(url: address) { image in
       image.resizable().scaledToFill()
     } placeholder: {
-      Icon(.agent, size: size * 0.5).keepsInShape().foregroundStyle(.secondary)
+      Icon(.agent, size: size * 0.5).keepsInShape().foregroundStyle(Quiet())
         .frame(width: size, height: size)
         .background(.primary.opacity(0.1))
     }
@@ -160,7 +160,7 @@ struct AgentOrigin: View {
       Text(words("Access goes to \(host)"))
     }
     .font(.caption)
-    .foregroundStyle(.secondary)
+    .foregroundStyle(Quiet())
     .fixedSize(horizontal: false, vertical: true)
   }
 }

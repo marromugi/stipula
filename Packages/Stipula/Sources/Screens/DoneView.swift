@@ -140,7 +140,7 @@ struct FinishedList: View {
             Icon(.done, size: 21).foregroundStyle(Meaning.finished)
             VStack(alignment: .leading, spacing: 1) {
               Text(task.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-              Text(caption(of: task)).font(.caption).foregroundStyle(.secondary)
+              Text(caption(of: task)).font(.caption).foregroundStyle(Quiet())
             }
             Spacer(minLength: 0)
           }

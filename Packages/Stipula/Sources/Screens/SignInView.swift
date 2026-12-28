@@ -15,7 +15,7 @@ struct SignInView: View {
       Text(words("Answer your agents and see what they work on."))
         .font(.subheadline)
         .multilineTextAlignment(.center)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Quiet())
       Spacer()
       if let trouble = account.trouble { TroubleView(trouble: trouble) }
       SignInWithAppleButton(.signIn) { request in
@@ -57,7 +57,7 @@ private struct TroubleView: View {
   var body: some View {
     VStack(spacing: 8) {
       Text(trouble.title).font(.headline)
-      Text(trouble.advice).font(.subheadline).foregroundStyle(.secondary)
+      Text(trouble.advice).font(.subheadline).foregroundStyle(Quiet())
       if case .notYours(let person) = trouble {
         Text(person).font(.footnote.monospaced()).textSelection(.enabled)
         Button(words("Copy"), systemImage: "doc.on.doc") {

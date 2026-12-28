@@ -118,7 +118,7 @@ struct ProjectView: View {
               .font(.subheadline.weight(.semibold))
               QuestionWords(question: question)
               Text(desk.title(of: question.task) ?? question.task)
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Quiet())
             }
             .multilineTextAlignment(.leading)
             .padding(20)

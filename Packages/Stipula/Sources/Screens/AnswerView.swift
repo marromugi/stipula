@@ -136,7 +136,7 @@ struct QuestionWords: View {
       Text(question.words).font(.callout.weight(.semibold)).lineSpacing(4)
       if question.kind == .approval {
         Text(words("This spends money or can’t be undone."))
-          .font(.footnote).foregroundStyle(.secondary)
+          .font(.footnote).foregroundStyle(Quiet())
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)

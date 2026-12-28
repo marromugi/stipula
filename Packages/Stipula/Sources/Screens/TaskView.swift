@@ -7,6 +7,8 @@ struct TaskView: View {
   private let desk: Desk
   @State private var isDropping = false
   @State private var part: TaskPart?
+  /// How high the words of the task are when all of them show.
+  @State private var height: CGFloat = 0
   /// The last event that was here when the task was looked at before. Nothing until it is read.
   @State private var seen: Int?
 
@@ -20,7 +22,7 @@ struct TaskView: View {
       if let reading = task.reading {
         if task.isUnread {
           Label(words("Couldn’t read this task"), systemImage: "exclamationmark.triangle")
-            .font(.footnote).foregroundStyle(.secondary)
+            .font(.footnote).foregroundStyle(Quiet())
         }
         name(of: reading)
         if questions.isEmpty { work(on: reading) }
@@ -46,7 +48,7 @@ struct TaskView: View {
       }
     }
     .scrollDismissesKeyboard(.interactively)
-    .safeAreaInset(edge: .bottom) { if task.reading != nil { PartsBar(open: $part) } }
+    .safeAreaBar(edge: .bottom) { if task.reading != nil { PartsBar(open: $part) } }
     .navigationTitle(status?.title ?? task.id)
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
@@ -82,7 +84,7 @@ struct TaskView: View {
       }
     }
     .sheet(item: $part) { part in
-      if let reading = task.reading { PartSheet(reading: reading, part: part) }
+      if let reading = task.reading { PartSheet(reading: reading, desk: desk, part: part) }
     }
     .whileLookedAt {
       await task.refresh()
@@ -126,7 +128,7 @@ struct TaskView: View {
           .accessibilityLabel(words("Branch")).accessibilityValue(branch)
         }
       }
-      .font(.caption).foregroundStyle(.secondary)
+      .font(.caption).foregroundStyle(Quiet())
     }
     .padding(.horizontal, 8)
   }
@@ -142,23 +144,30 @@ struct TaskView: View {
             verbatim:
               "\(words("Doing now")) · \(Date(milliseconds: note?.at ?? holder.lastSeen).ago)"
           )
-          .font(.caption).foregroundStyle(.secondary)
+          .font(.caption).foregroundStyle(Quiet())
           Text(note?.words ?? words("It has just started.")).font(.callout.weight(.semibold))
             .lineSpacing(4).lineLimit(6)
         }
         sessionLink(of: holder, isMain: true)
       } else {
         MarkdownText(text: reading.task.words).font(.subheadline).lineSpacing(4)
-          .frame(maxHeight: 260, alignment: .top).clipped()
           .textSelection(.enabled)
-        Button(words("Read all of it")) { part = .words }.buttonStyle(WideButtonStyle())
+          .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+          } action: {
+            height = $0
+          }
+          .frame(maxHeight: 260, alignment: .top).clipped()
+        if height > 260 {
+          Button(words("Read all of it")) { part = .words }.buttonStyle(WideButtonStyle())
+        }
       }
       if state == .proposed {
         Button(words("Accept")) { Task { await task.accept() } }
           .buttonStyle(WideButtonStyle(isMain: true))
           .disabled(desk.busy.contains(.task(task.id)))
       }
-      ForEach(reading.waits, id: \.id) { WaitLabel(wait: $0) }
+      ForEach(reading.waits, id: \.id) { WaitLabel(wait: $0, desk: desk) }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(20)
@@ -284,10 +293,12 @@ private struct PartsBar: View {
 
 private struct PartSheet: View {
   let reading: TaskReading
+  let desk: Desk
   @State private var part: TaskPart
 
-  init(reading: TaskReading, part: TaskPart) {
+  init(reading: TaskReading, desk: Desk, part: TaskPart) {
     self.reading = reading
+    self.desk = desk
     _part = State(initialValue: part)
   }
 
@@ -299,7 +310,7 @@ private struct PartSheet: View {
           VStack(alignment: .leading, spacing: 14) {
             MarkdownText(text: reading.task.words).font(.subheadline).lineSpacing(4)
               .textSelection(.enabled)
-            ForEach(reading.waits, id: \.id) { WaitLabel(wait: $0) }
+            ForEach(reading.waits, id: \.id) { WaitLabel(wait: $0, desk: desk) }
           }
         case .decisions: DecisionList(decisions: reading.decisions)
         case .history: HistoryList(events: reading.history.reversed())
@@ -359,7 +370,7 @@ private struct DecisionList: View {
             .accessibilityHidden(true)
           VStack(alignment: .leading, spacing: 4) {
             Text(decision.what).font(.subheadline.weight(.semibold))
-            Text(decision.why).font(.footnote).foregroundStyle(.secondary)
+            Text(decision.why).font(.footnote).foregroundStyle(Quiet())
           }
           .textSelection(.enabled)
         }
@@ -368,8 +379,9 @@ private struct DecisionList: View {
   }
 }
 
-struct WaitLabel: View {
+private struct WaitLabel: View {
   let wait: Wait
+  let desk: Desk
 
   var body: some View {
     Label {
@@ -381,12 +393,14 @@ struct WaitLabel: View {
       Image(systemName: image)
     }
     .font(.caption)
-    .foregroundStyle(.secondary)
+    .foregroundStyle(Quiet())
   }
 
+  /// Its title, or its id when it is no longer open.
+  private func name(of task: String) -> String { desk.title(of: task) ?? task }
   private var title: String? {
-    if wait.isBroken { return words("\(wait.onTask ?? "") was dropped") }
-    if let task = wait.onTask { return words("Waits for \(task)") }
+    if wait.isBroken { return words("\(name(of: wait.onTask ?? "")) was dropped") }
+    if let task = wait.onTask { return words("Waits for \(name(of: task))") }
     return wait.until.map {
       words(
         "Waits until \(Date(milliseconds: $0).formatted(date: .abbreviated, time: .shortened))")

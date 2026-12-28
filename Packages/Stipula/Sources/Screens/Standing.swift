@@ -31,8 +31,12 @@ extension Desk {
   func origin(of task: String) -> String {
     [project(of: task)?.name, title(of: task) ?? task].compactMap(\.self).joined(separator: " · ")
   }
+  /// One that only waits for an answer is shown with its question.
   func tasks(in project: Project, _ standing: Standing) -> [OpenTask] {
-    tasks.filter { $0.task.project == project.id && Standing(of: $0) == standing }
+    tasks.filter {
+      $0.task.project == project.id && Standing(of: $0) == standing
+        && !(standing == .waiting && $0.isAsked)
+    }
   }
   func questions(in project: Project) -> [Question] {
     questions.filter { self.project(of: $0.task)?.id == project.id }

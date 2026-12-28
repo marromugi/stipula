@@ -69,7 +69,7 @@ private struct FirstQuestion: View {
             Image(systemName: "chevron.right").fontWeight(.semibold).foregroundStyle(.primary)
               .accessibilityHidden(true)
           }
-          .font(.caption).foregroundStyle(.secondary)
+          .font(.caption).foregroundStyle(Quiet())
           QuestionWords(question: question)
         }
         .contentShape(.rect)
@@ -100,7 +100,7 @@ struct RowLabel: View {
   var body: some View {
     HStack(spacing: 10) {
       VStack(alignment: .leading, spacing: 3) {
-        if let caption { Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+        if let caption { Text(caption).font(.caption).foregroundStyle(Quiet()).lineLimit(1) }
         Text(title).font(.subheadline.weight(.semibold)).lineLimit(2)
       }
       Spacer(minLength: 0)
@@ -129,13 +129,14 @@ struct StartedRow: View {
             .background(.primary.opacity(0.1), in: .circle)
         }
         VStack(alignment: .leading, spacing: 2) {
-          Text(open.task.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+          Text(open.task.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+            .multilineTextAlignment(.leading)
           HStack(spacing: 0) {
             if let doing { Text(doing) }
             // A long note is cut, and never the time after it.
             if let seen { Text(verbatim: doing == nil ? seen : " · \(seen)").layoutPriority(1) }
           }
-          .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+          .font(.caption).foregroundStyle(Quiet()).lineLimit(1)
         }
         Spacer(minLength: 0)
       }
@@ -163,7 +164,7 @@ private struct AskingCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text(words("An agent wants to connect")).font(.caption).foregroundStyle(.secondary)
+      Text(words("An agent wants to connect")).font(.caption).foregroundStyle(Quiet())
       HStack(spacing: 14) {
         AgentFace(domain: asking.domain)
         VStack(alignment: .leading, spacing: 2) {
@@ -175,7 +176,7 @@ private struct AskingCard: View {
         .font(.system(size: 40, weight: .semibold)).monospacedDigit().fixedSize()
         .accessibilityLabel(asking.code.map(String.init).joined(separator: " "))
       Text(words("Allow it only if the page you opened shows this number."))
-        .font(.footnote).foregroundStyle(.secondary)
+        .font(.footnote).foregroundStyle(Quiet())
         .fixedSize(horizontal: false, vertical: true)
       HStack(spacing: 8) {
         Button(words("Refuse")) { Task { await desk.refuse(asking) } }

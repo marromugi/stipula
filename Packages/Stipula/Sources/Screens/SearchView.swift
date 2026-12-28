@@ -12,7 +12,7 @@ struct SearchView: View {
     let found = desk.find(typed)
     Cards(desk: desk) {
       HStack(spacing: 10) {
-        Icon(.search, size: 17).foregroundStyle(.secondary)
+        Icon(.search, size: 17).foregroundStyle(Quiet())
         TextField(words("Search tasks"), text: $typed)
           .focused($isTyping).autocorrectionDisabled().submitLabel(.search)
       }

@@ -106,7 +106,7 @@ extension View {
   /// The tabs, and the way to search. Only the open one shows its name, and the system's own bar
   /// keeps room for all of them.
   func placesBar(_ desk: Desk) -> some View {
-    safeAreaInset(edge: .bottom) { PlacesBar(desk: desk) }
+    safeAreaBar(edge: .bottom) { PlacesBar(desk: desk) }
   }
 }
 
@@ -195,7 +195,7 @@ struct UnreadLabel: View {
   var body: some View {
     if let trouble = desk.unread {
       Label(trouble.title, systemImage: "wifi.exclamationmark")
-        .font(.footnote).foregroundStyle(.secondary)
+        .font(.footnote).foregroundStyle(Quiet())
         .padding(.horizontal, 8)
     }
   }
@@ -227,7 +227,7 @@ struct Notice: View {
   var body: some View {
     VStack(spacing: 8) {
       Text(title).font(.callout.weight(.semibold))
-      if let advice { Text(advice).font(.footnote).foregroundStyle(.secondary) }
+      if let advice { Text(advice).font(.footnote).foregroundStyle(Quiet()) }
       if let tryAgain {
         Button(words("Try again")) { Task { await tryAgain() } }
           .buttonStyle(.glass).font(.footnote.weight(.semibold)).padding(.top, 8)

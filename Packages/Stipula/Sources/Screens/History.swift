@@ -37,7 +37,7 @@ struct EventRow: View {
       VStack(alignment: .leading, spacing: 1) {
         Text(event.detail ?? event.title).font(.subheadline.weight(.semibold))
         Text(verbatim: event.detail == nil ? time : "\(event.title) · \(time)")
-          .font(.caption).foregroundStyle(.secondary)
+          .font(.caption).foregroundStyle(Quiet())
       }
       .fixedSize(horizontal: false, vertical: true)
     }

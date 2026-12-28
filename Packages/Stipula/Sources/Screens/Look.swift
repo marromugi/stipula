@@ -55,6 +55,13 @@ struct Ink: ShapeStyle {
   }
 }
 
+/// For words that matter less. On glass `.secondary` is too faint to read.
+struct Quiet: ShapeStyle {
+  func resolve(in environment: EnvironmentValues) -> Color {
+    Color(white: environment.colorScheme == .dark ? 0.8 : 0.3)
+  }
+}
+
 /// How a task stands, as a dot beside the word for it.
 struct Dot: View {
   let meaning: Meaning?
@@ -130,7 +137,7 @@ private struct Mist: View, Animatable {
 extension View {
   func mistBehind(isLit: Bool) -> some View {
     scrollContentBackground(.hidden)
-      .scrollEdgeEffectStyle(.soft, for: .top)
+      .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
       .background { Backdrop(isLit: isLit) }
   }
 }
@@ -164,7 +171,8 @@ struct ScreenTitle<Trailing: View>: View {
 
   var body: some View {
     HStack(spacing: 8) {
-      Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+      Text(title).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
+        .accessibilityAddTraits(.isHeader)
       Spacer()
       trailing
     }
@@ -182,7 +190,7 @@ struct Heading: View {
     HStack {
       Text(title)
       Spacer()
-      if let count { Text(verbatim: "\(count)").foregroundStyle(.secondary) }
+      if let count { Text(verbatim: "\(count)").foregroundStyle(Quiet()) }
     }
     .font(.footnote.weight(.semibold))
     .padding(.horizontal, 8).padding(.top, 6)
