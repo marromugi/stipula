@@ -53,6 +53,8 @@ scripts/check-words
 rm -rf App/Glyphs.xcassets
 if [ -d "$HOME/.config/stipula/Glyphs.xcassets" ]; then
   cp -R "$HOME/.config/stipula/Glyphs.xcassets" App/
+else
+  echo "no Glyphs.xcassets: this build shows the icons of the system"
 fi
 xcodegen generate --quiet
 # The versions the tests ran with, and no others.

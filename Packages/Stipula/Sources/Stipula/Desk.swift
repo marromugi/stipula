@@ -87,11 +87,11 @@ package final class Desk {
       if trouble == .signedOut { signedOut() } else { unread = trouble }
       return
     }
-    await readPast()
+    await readPast(thisRead)
   }
 
   /// Goes on from the last event that is here, so that what was read is kept when the rest fails.
-  private func readPast() async {
+  private func readPast(_ thisRead: Int) async {
     do throws(Trouble) {
       while true {
         let before = past.lastSeq
@@ -105,7 +105,8 @@ package final class Desk {
       isPastRead = true
       unreadPast = nil
     } catch {
-      guard !Task.isCancelled else { return }
+      // A newer read says itself whether it worked.
+      guard !Task.isCancelled, thisRead == lastRead else { return }
       if error == .signedOut { signedOut() } else { unreadPast = error }
     }
   }

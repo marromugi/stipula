@@ -99,7 +99,7 @@ struct AnswerView: View {
   }
 
   /// The button of the window keeps to one line, so a long answer stands over it in full.
-  private func isLong(_ option: String) -> Bool { option.count > 16 }
+  private func isLong(_ option: String) -> Bool { option.count > 8 }
 
   @ViewBuilder private func star(_ index: Int) -> some View {
     if index == question.recommended {

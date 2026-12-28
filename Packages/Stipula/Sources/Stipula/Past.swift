@@ -91,6 +91,13 @@ package struct Past {
 }
 
 extension TaskReading {
+  /// The last thing the session at work on it said, from its own history, which is always read whole.
+  package var note: Past.Note? {
+    var past = Past()
+    past.take(history)
+    return past.notes[task.id]
+  }
+
   /// What its sessions decided and noted after the event `seq`, the newest first.
   package func news(after seq: Int) -> [Event] {
     let standing = Set(decisions.map(\.id))

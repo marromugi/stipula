@@ -79,6 +79,34 @@ struct PastTests {
     #expect(desk.title(of: "app-1") == "One")
     #expect(made.asked.filter { $0.line.hasSuffix("after=0") }.count == 1)
   }
+  @Test func `is not taken back by an older read that comes late`() async throws {
+    let line = "GET /v1/history?after=0"
+    let first = [added(1, "app-1", "One"), ended(2, "app-1")]
+    let made = MadeUpServer([line: part(first)])
+    let desk = Desk(server: made.server, signedOut: {})
+    made.hold(line)
+    let older = Task { await desk.refresh() }
+    try await until { made.isHolding(line) }
+    made.answer(line, 200, part(first + [ended(3, "app-1", "ready")]).1)
+    await desk.refresh()
+    #expect(desk.isPastRead && desk.past.finished.isEmpty)
+    made.letGo(line)
+    await older.value
+    #expect(desk.past.finished.isEmpty)
+  }
+  @Test func `does not say that it is missing when only an older read failed`() async throws {
+    let line = "GET /v1/history?after=0"
+    let made = MadeUpServer([line: (500, #"{"code":"broken"}"#)])
+    let desk = Desk(server: made.server, signedOut: {})
+    made.hold(line)
+    let older = Task { await desk.refresh() }
+    try await until { made.isHolding(line) }
+    made.answer(line, 200, part([]).1)
+    await desk.refresh()
+    made.letGo(line)
+    await older.value
+    #expect(desk.isPastRead && desk.unreadPast == nil)
+  }
   @Test func `stops when the server does not get any further`() async {
     let desk = await read(
       MadeUpServer(["GET /v1/history?after=0": part([], isComplete: false)]))
@@ -137,6 +165,7 @@ struct PastTests {
     let json =
       #"{"task":{"id":"app-1","project":"app","title":"A task","words":"Do it","version":1,"state":"ready"},"waits":[],"decisions":[\#(standing.joined(separator: ","))],"questions":[],"history":[\#(history.joined(separator: ","))]}"#
     let reading = try JSONDecoder().decode(TaskReading.self, from: Data(json.utf8))
+    #expect(reading.note == nil, "another session has taken it since")
     #expect(reading.news(after: 0).map(\.seq) == [5, 3, 1])
     #expect(reading.news(after: 3).map(\.seq) == [5] && reading.news(after: 5).isEmpty)
   }

@@ -138,7 +138,7 @@ struct TaskView: View {
     let state = reading.task.state
     VStack(alignment: .leading, spacing: 14) {
       if let holder = reading.holder {
-        let note = desk.past.notes[task.id]
+        let note = reading.note
         VStack(alignment: .leading, spacing: 4) {
           Text(
             verbatim:
