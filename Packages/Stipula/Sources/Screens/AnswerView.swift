@@ -27,7 +27,7 @@ struct AnswerView: View {
     let all = Array(question.options.enumerated())
     if all.count == 2 {
       ViewThatFits(in: .horizontal) {
-        HStack(spacing: 8) {
+        EvenRow(spacing: 8) {
           ForEach(all, id: \.offset) { index, option in
             button(option, index) {
               HStack(spacing: 7) {
@@ -143,6 +143,37 @@ struct AnswerView: View {
     let answer = [option, written.isEmpty ? nil : written].compactMap(\.self)
       .joined(separator: "\n")
     Task { if await desk.answer(question, answer) { typed = "" } }
+  }
+}
+
+/// Side by side, each as wide as the others. Its own width is what the widest needs times their
+/// number: a stack would only ask for the sum, and cut the longer one.
+private struct EvenRow: Layout {
+  let spacing: CGFloat
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard !subviews.isEmpty else { return .zero }
+    let count = CGFloat(subviews.count)
+    let widest = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+    let width = proposal.width ?? widest * count + spacing * (count - 1)
+    let each = ProposedViewSize(width: share(of: width, count), height: nil)
+    return CGSize(
+      width: width, height: subviews.map { $0.sizeThatFits(each).height }.max() ?? 0)
+  }
+
+  func placeSubviews(
+    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) {
+    let width = share(of: bounds.width, CGFloat(subviews.count))
+    for (index, view) in subviews.enumerated() {
+      view.place(
+        at: CGPoint(x: bounds.minX + CGFloat(index) * (width + spacing), y: bounds.minY),
+        proposal: ProposedViewSize(width: width, height: bounds.height))
+    }
+  }
+
+  private func share(of width: CGFloat, _ count: CGFloat) -> CGFloat {
+    max(0, (width - spacing * (count - 1)) / count)
   }
 }
 
