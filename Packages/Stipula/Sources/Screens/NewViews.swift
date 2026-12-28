@@ -3,13 +3,17 @@ import SwiftUI
 
 struct NewTaskView: View {
   let desk: Desk
+  /// Where it goes unless the person chooses another.
+  let preset: String
   @State private var project: String?
   @State private var title = ""
   @State private var text = ""
 
-  /// The only project there is needs no choosing.
-  private var chosen: String? {
-    project ?? (desk.projects.count == 1 ? desk.projects.first?.id : nil)
+  private var chosen: String { project ?? preset }
+
+  init(desk: Desk, project: String) {
+    self.desk = desk
+    preset = project
   }
 
   var body: some View {
@@ -23,8 +27,7 @@ struct NewTaskView: View {
             project = $0
           }
         ) {
-          if chosen == nil { Text(words("Choose")).tag(String?.none) }
-          ForEach(desk.projects, id: \.id) { Text($0.name).tag(Optional($0.id)) }
+          ForEach(desk.projects, id: \.id) { Text($0.name).tag($0.id) }
         }
         TextField(words("Title"), text: $title)
         Paragraphs(
@@ -33,9 +36,8 @@ struct NewTaskView: View {
       .listRowBackground(Color.primary.opacity(0.07))
     }
     .navigationTitle(words("New task"))
-    .addingButtons(isReady: chosen != nil && !title.isBlank && !text.isBlank, desk: desk) {
-      guard let chosen else { return false }
-      return await desk.addTask(to: chosen, title: title, words: text)
+    .addingButtons(isReady: !title.isBlank && !text.isBlank, desk: desk) {
+      await desk.addTask(to: chosen, title: title, words: text)
     }
   }
 }
@@ -102,7 +104,7 @@ private struct AddingButtons: ViewModifier {
       .safeAreaInset(edge: .bottom) {
         if let trouble = desk.unadded {
           VStack {
-            Text(trouble.title).bold()
+            Text(trouble.title).fontWeight(.semibold)
             Text(trouble.advice)
           }
           .font(.footnote).multilineTextAlignment(.center).padding()

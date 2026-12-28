@@ -38,10 +38,10 @@ extension Date {
   init(milliseconds: Int64) { self.init(timeIntervalSince1970: Double(milliseconds) / 1000) }
   /// "5 minutes ago", in the person's language.
   var ago: String { formatted(.relative(presentation: .named)) }
-  /// The time, under its day unless that is today.
+  /// The time, after its day unless that is today.
   var stamp: String {
     let time = formatted(date: .omitted, time: .shortened)
     return Calendar.current.isDateInToday(self)
-      ? time : formatted(.dateTime.month(.defaultDigits).day()) + "\n" + time
+      ? time : formatted(.dateTime.month(.defaultDigits).day()) + " " + time
   }
 }

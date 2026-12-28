@@ -3,68 +3,164 @@ import SwiftUI
 
 struct AgentsView: View {
   let desk: Desk
-  let signOut: () -> Void
+  @State private var opened: Connection?
+  @Environment(\.signOut) private var signOut
 
   var body: some View {
-    List {
-      if !desk.allowed.isEmpty { UnreadRow(desk: desk) }
+    Cards(desk: desk) {
+      UnreadLabel(desk: desk)
       ForEach(desk.allowed, id: \.id) { connection in
-        VStack(alignment: .leading, spacing: 8) {
-          Text(connection.name).font(.body.bold())
-          AgentOrigin(domain: connection.domain, host: connection.host)
-          Text(words("Last used \(Date(milliseconds: connection.lastUsed).ago)"))
-            .font(.caption).foregroundStyle(.secondary)
-          EndButton(connection: connection, desk: desk)
+        Button {
+          opened = connection
+        } label: {
+          HStack(spacing: 14) {
+            AgentFace(domain: connection.domain)
+            VStack(alignment: .leading, spacing: 2) {
+              Text(connection.name).font(.callout.weight(.semibold)).lineLimit(1)
+              Text(verbatim: "\(origin(of: connection)) · \(used(connection))")
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+              .accessibilityHidden(true)
+          }
+          .padding(.leading, 14).padding(.trailing, 18).padding(.vertical, 12)
+          .contentShape(.rect)
+          .card(isPressed: true)
         }
-        .plainRow()
+        .buttonStyle(.plain)
       }
       if desk.allowed.isEmpty {
         NothingView(
           desk: desk, title: words("No agents connected"),
-          advice: words("When an agent connects, allow it in “Waiting for you”.")
+          advice: words("When an agent connects, allow it on the first screen.")
         )
         .frame(maxWidth: .infinity, minHeight: 260)
-        .bareRow()
       }
       Button(words("Sign out"), action: signOut)
-        .font(.footnote.bold())
-        .buttonStyle(.plain).foregroundStyle(.secondary)
-        .bareRow()
+        .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, minHeight: 44)
     }
-    .onBackdrop(isLit: desk.waiting > 0)
-    .safeAreaBar(edge: .top) {
-      ScreenTitle(title: Place.agents.title, caption: "CONNECTED") {
-        if desk.isRead {
-          Text(verbatim: "\(desk.allowed.count)").font(.condensed(.title2))
-        }
-      }
-    }
-    .placesBar(waiting: desk.waiting)
-    .navigationTitle(Place.agents.title)
+    .placesBar(desk)
+    .navigationTitle(words("Agents"))
     #if os(iOS)
-      .toolbarVisibility(.hidden, for: .navigationBar)
+      .navigationBarTitleDisplayMode(.inline)
     #endif
+    .sheet(item: $opened) { AgentSheet(connection: $0, desk: desk) }
     .refreshable { await desk.refresh() }
+  }
+
+  private func origin(of connection: Connection) -> String {
+    connection.domain ?? words("Name not checked")
+  }
+  private func used(_ connection: Connection) -> String {
+    Date(milliseconds: connection.lastUsed).ago
   }
 }
 
-private struct EndButton: View {
+extension Connection: @retroactive Identifiable {}
+
+private struct AgentSheet: View {
   let connection: Connection
   let desk: Desk
   @State private var isEnding = false
+  @Environment(\.dismiss) private var dismiss
 
   var body: some View {
-    Button(words("End access"), role: .destructive) { isEnding = true }
-      .font(.footnote.bold())
-      .buttonStyle(.glass)
-      .disabled(desk.busy.contains(.connection(connection.id)))
-      .confirmationDialog(
-        words("End access for \(connection.name)?"), isPresented: $isEnding,
-        titleVisibility: .visible
-      ) {
-        Button(words("End access"), role: .destructive) { Task { await desk.end(connection) } }
-      } message: {
-        Text(words("It has to ask you again to come back."))
+    ScrollView {
+      VStack(spacing: 14) {
+        AgentFace(domain: connection.domain, size: 64)
+        Text(connection.name).font(.headline)
+        VStack(spacing: 0) {
+          line(words("Published by"), connection.domain ?? words("Not checked"))
+          Divider()
+          line(words("Access goes to"), connection.host)
+          Divider()
+          line(
+            words("Connected"),
+            Date(milliseconds: connection.allowedAt).formatted(date: .abbreviated, time: .omitted))
+          Divider()
+          line(words("Last used"), Date(milliseconds: connection.lastUsed).ago)
+        }
+        Button(words("End access"), role: .destructive) { isEnding = true }
+          .buttonStyle(WideButtonStyle())
+          .disabled(desk.busy.contains(.connection(connection.id)))
+          .confirmationDialog(
+            words("End access for \(connection.name)?"), isPresented: $isEnding,
+            titleVisibility: .visible
+          ) {
+            Button(words("End access"), role: .destructive) {
+              // What went wrong is told on the screen under the sheet.
+              dismiss()
+              Task { await desk.end(connection) }
+            }
+          } message: {
+            Text(words("It has to ask you again to come back."))
+          }
       }
+      .padding(.horizontal, 24).padding(.top, 32).padding(.bottom, 16)
+    }
+    .scrollBounceBehavior(.basedOnSize)
+    .presentationDetents([.medium, .large])
+    .presentationDragIndicator(.visible)
+  }
+
+  private func line(_ name: String, _ value: String) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 16) {
+      Text(name).foregroundStyle(.secondary)
+      Spacer()
+      Text(value).fontWeight(.semibold).multilineTextAlignment(.trailing)
+    }
+    .font(.subheadline)
+    .padding(.vertical, 12)
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// The image that the site of an agent has for itself, only where the site was checked.
+struct AgentFace: View {
+  let domain: String?
+  var size: CGFloat = 46
+
+  private var address: URL? {
+    var parts = URLComponents()
+    parts.scheme = "https"
+    parts.host = domain
+    parts.path = "/apple-touch-icon.png"
+    return domain == nil ? nil : parts.url
+  }
+
+  var body: some View {
+    AsyncImage(url: address) { image in
+      image.resizable().scaledToFill()
+    } placeholder: {
+      Icon(.agent, size: size * 0.5).foregroundStyle(.secondary)
+        .frame(width: size, height: size)
+        .background(.primary.opacity(0.1))
+    }
+    .frame(width: size, height: size)
+    .clipShape(.rect(cornerRadius: size * 0.3))
+    .accessibilityHidden(true)
+  }
+}
+
+/// Who an agent is, as far as anyone has checked.
+struct AgentOrigin: View {
+  let domain: String?
+  let host: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      if let domain {
+        Text(words("Published by \(domain)"))
+      } else {
+        Text(words("It gave this name itself. Nobody has checked it."))
+      }
+      Text(words("Access goes to \(host)"))
+    }
+    .font(.caption)
+    .foregroundStyle(.secondary)
+    .fixedSize(horizontal: false, vertical: true)
   }
 }

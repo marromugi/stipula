@@ -25,14 +25,40 @@ extension Color {
   }
 }
 
-extension Font {
-  /// Headings are set in Mincho.
-  static func mincho(_ size: CGFloat, relativeTo style: TextStyle) -> Font {
-    .custom("HiraMinProN-W6", size: size, relativeTo: style)
+/// A color that means one thing everywhere, and nothing else is colored.
+struct Meaning: ShapeStyle {
+  private let light: Color
+  private let dark: Color
+
+  static let waiting = Meaning(
+    light: Color(red: 0.96, green: 0.35, blue: 0.04), dark: Color(red: 1, green: 0.54, blue: 0.24))
+  static let working = Meaning(
+    light: Color(red: 0.04, green: 0.45, blue: 1), dark: Color(red: 0.3, green: 0.65, blue: 1))
+  static let finished = Meaning(
+    light: Color(red: 0.05, green: 0.62, blue: 0.27), dark: Color(red: 0.2, green: 0.88, blue: 0.42)
+  )
+  static let decided = Meaning(
+    light: Color(red: 0.58, green: 0.2, blue: 0.94), dark: Color(red: 0.78, green: 0.57, blue: 1))
+
+  func resolve(in environment: EnvironmentValues) -> Color {
+    environment.colorScheme == .dark ? dark : light
   }
-  /// Numbers, IDs and other short things that are looked up.
-  static func condensed(_ style: TextStyle) -> Font {
-    .system(style).weight(.semibold).width(.condensed)
+}
+
+/// How a task stands, as a dot beside the word for it.
+struct Dot: View {
+  let meaning: Meaning?
+
+  var body: some View {
+    Group {
+      if let meaning {
+        Circle().fill(meaning)
+      } else {
+        Circle().strokeBorder(.secondary, lineWidth: 1.5)
+      }
+    }
+    .frame(width: 9, height: 9)
+    .accessibilityHidden(true)
   }
 }
 
@@ -55,7 +81,7 @@ private struct Backdrop: View {
       TimelineView(.animation(minimumInterval: 1 / 15, paused: isStill)) { time in
         Mist(
           size: place.size, seconds: time.date.timeIntervalSince(Self.start),
-          heat: isLit ? (isDark ? 0.46 : 0.34) : 0, isDark: isDark)
+          heat: isLit ? (isDark ? 0.6 : 0.45) : 0, isDark: isDark)
       }
       .animation(.easeInOut(duration: 1.5), value: isLit)
     }
@@ -86,110 +112,106 @@ private struct Mist: View, Animatable {
       .fill(isDark ? .black : .white)
       .colorEffect(
         ShaderLibrary.bundle(.module).mist(
-          .float2(size), .float(seconds), .float(isDark ? 0.21 : 0.14), .float(heat),
+          .float2(size), .float(seconds), .float(isDark ? 0.26 : 0.16), .float(heat),
           .color(isDark ? .white : .black), .color(.signal)))
   }
 }
 
 extension View {
-  /// What every screen stands on: its lists have no ground of their own.
-  func onBackdrop(isLit: Bool) -> some View {
-    listStyle(.plain).mistBehind(isLit: isLit)
-  }
-
   func mistBehind(isLit: Bool) -> some View {
     scrollContentBackground(.hidden)
       .scrollEdgeEffectStyle(.soft, for: .top)
       .background { Backdrop(isLit: isLit) }
   }
+}
 
-  /// A row without a ground, as wide as the headings.
-  func plainRow(top: CGFloat = 12, bottom: CGFloat = 12) -> some View {
-    listRowBackground(Color.clear)
-      .listRowInsets(.init(top: top, leading: 20, bottom: bottom, trailing: 20))
-  }
-
-  /// A row that no line is drawn under.
-  func bareRow(top: CGFloat = 12, bottom: CGFloat = 12) -> some View {
-    plainRow(top: top, bottom: bottom).listRowSeparator(.hidden)
+extension View {
+  /// Glass that a thing to read or to press stands on.
+  func card(_ radius: CGFloat = 30, isPressed: Bool = false) -> some View {
+    glassEffect(isPressed ? .regular.interactive() : .regular, in: .rect(cornerRadius: radius))
   }
 }
 
-/// The top of a screen that a tab opens. It stays while the list under it moves.
+/// What a tab, or a screen opened from one, is made of: cards under each other, over the mist.
+struct Cards<Content: View>: View {
+  let desk: Desk
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 12) { content }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16).padding(.vertical, 8)
+    }
+    .mistBehind(isLit: desk.waiting > 0)
+  }
+}
+
+/// The top of a screen that a tab opens.
 struct ScreenTitle<Trailing: View>: View {
   let title: String
-  /// Only for the look, so it isn't translated or read out.
-  let caption: String
   @ViewBuilder let trailing: Trailing
 
   var body: some View {
-    HStack(alignment: .bottom) {
-      VStack(alignment: .leading, spacing: 2) {
-        Text(verbatim: caption)
-          .font(.condensed(.caption)).kerning(1).foregroundStyle(.secondary)
-          .accessibilityHidden(true)
-        Text(title).font(.mincho(34, relativeTo: .largeTitle)).accessibilityAddTraits(.isHeader)
-      }
+    HStack(spacing: 8) {
+      Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
       Spacer()
       trailing
     }
-    .padding(.horizontal, 20)
-    .padding(.top, 12)
-    .padding(.bottom, 8)
+    .padding(.leading, 6)
+    .frame(minHeight: 44)
   }
 }
 
-/// Stands over a part of a list, with how many there are.
+/// Stands over some cards, with how many things there are.
 struct Heading: View {
   let title: String
   var count: Int?
 
   var body: some View {
-    VStack(spacing: 5) {
-      HStack(alignment: .firstTextBaseline) {
-        Text(title).font(.mincho(16, relativeTo: .headline))
-        Spacer()
-        if let count { Text(verbatim: "\(count)").font(.condensed(.headline)) }
-      }
-      Rectangle().frame(height: 1.5)
+    HStack {
+      Text(title)
+      Spacer()
+      if let count { Text(verbatim: "\(count)").foregroundStyle(.secondary) }
     }
+    .font(.footnote.weight(.semibold))
+    .padding(.horizontal, 8).padding(.top, 6)
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isHeader)
-    .bareRow(top: 18, bottom: 0)
   }
 }
 
-/// Marks what needs the person.
-struct Tag: View {
-  let text: String
+/// A round button of glass with an image alone.
+struct RoundLabel: View {
+  let glyph: Glyph
 
   var body: some View {
-    Text(text)
-      .font(.caption.weight(.heavy)).foregroundStyle(.black)
-      .fixedSize(horizontal: false, vertical: true)
-      .padding(.horizontal, 8).padding(.vertical, 2)
-      .background(.signal, in: .rect(cornerRadius: 5))
+    Icon(glyph, size: 18)
+      .frame(width: 44, height: 44)
+      .contentShape(.circle)
+      .glassEffect(.regular.interactive(), in: .circle)
   }
 }
 
-/// For what goes to an agent, or leads to what one waits for.
-struct SignalButtonStyle: ButtonStyle {
+/// A button as wide as there is room. Only one on a screen is `isMain`.
+struct WideButtonStyle: ButtonStyle {
+  var isMain = false
   @Environment(\.isEnabled) private var isEnabled
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .font(.callout.weight(.heavy)).foregroundStyle(.black)
-      .multilineTextAlignment(.center)
-      .padding(.horizontal, 18).padding(.vertical, 12)
-      .frame(maxWidth: .infinity, minHeight: 48)
-      .background(.signal, in: .rect(cornerRadius: 24))
-      .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.35)
-      .background(.background, in: .rect(cornerRadius: 24))
+      .font(.subheadline.weight(.semibold))
+      .foregroundStyle(
+        isMain
+          ? AnyShapeStyle(.background)
+          : configuration.role == .destructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary)
+      )
+      .padding(.horizontal, 16).padding(.vertical, 10)
+      .frame(maxWidth: .infinity, minHeight: 44)
+      .background(.primary.opacity(isMain ? 1 : 0.1), in: .rect(cornerRadius: 22))
+      .contentShape(.rect(cornerRadius: 22))
+      .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.35)
   }
-}
-
-extension ShapeStyle where Self == Color {
-  static var signal: Color { .signal }
 }
 
 /// Several lines to write in. A growing TextField loses what is being converted to kanji when

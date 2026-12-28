@@ -11,7 +11,7 @@ struct SignInView: View {
   var body: some View {
     VStack(spacing: 24) {
       Spacer()
-      Text(words("Stipula")).font(.mincho(40, relativeTo: .largeTitle))
+      Text(words("Stipula")).font(.largeTitle.weight(.semibold))
       Text(words("Answer your agents and see what they work on."))
         .font(.subheadline)
         .multilineTextAlignment(.center)
@@ -31,7 +31,7 @@ struct SignInView: View {
       .overlay { if account.isSigningIn { ProgressView() } }
     }
     .padding(24)
-    .onBackdrop(isLit: false)
+    .mistBehind(isLit: false)
   }
 
   private func finish(_ result: Result<ASAuthorization, any Error>) {

@@ -1,3 +1,4 @@
+internal import Foundation
 import Observation
 
 /// What the person sees and does once signed in.
@@ -8,6 +9,7 @@ package final class Desk {
   package private(set) var questions: [Question] = []
   package private(set) var projects: [Project] = []
   package private(set) var tasks: [OpenTask] = []
+  package private(set) var past = Past()
   /// Nothing is said to be empty before it was read once.
   package private(set) var isRead = false
   /// Why the lists may be out of date.
@@ -39,6 +41,22 @@ package final class Desk {
   package var waiting: Int { asking.count + questions.count }
   package func title(of task: String) -> String? { tasks.first { $0.task.id == task }?.task.title }
 
+  /// The open and the finished tasks that have all these words, the last finished first.
+  package func find(_ words: String) -> (open: [OpenTask], finished: [Past.Finished]) {
+    let words = words.split(whereSeparator: \.isWhitespace)
+    guard !words.isEmpty else { return ([], []) }
+    func hasAll(_ text: String) -> Bool {
+      words.allSatisfy { text.range(of: $0, options: Self.loosely) != nil }
+    }
+    return (
+      tasks.filter { hasAll("\($0.task.id) \($0.task.title)\n\($0.task.words)") },
+      past.finished.reversed().filter { hasAll("\($0.id) \($0.title)") }
+    )
+  }
+  private static let loosely: String.CompareOptions = [
+    .caseInsensitive, .diacriticInsensitive, .widthInsensitive,
+  ]
+
   package func refresh() async {
     lastRead += 1
     let thisRead = lastRead
@@ -46,8 +64,9 @@ package final class Desk {
     async let questions = server.questions()
     async let projects = server.projects()
     async let tasks = server.tasks()
+    async let events = server.history(after: past.lastSeq)
     do {
-      let read = try await (connections, questions, projects, tasks)
+      let read = try await (connections, questions, projects, tasks, events)
       // An older read must not bring back what a newer one saw gone.
       guard !Task.isCancelled, thisRead > shownRead else { return }
       shownRead = thisRead
@@ -55,6 +74,7 @@ package final class Desk {
       self.questions = read.1.filter { $0.decision == nil }
       self.projects = read.2
       self.tasks = read.3
+      for event in read.4 { past.take(event) }
       isRead = true
       unread = nil
     } catch {
