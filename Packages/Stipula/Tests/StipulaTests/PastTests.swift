@@ -56,6 +56,34 @@ struct PastTests {
         "GET /v1/history?after=0", "GET /v1/history?after=1", "GET /v1/history?after=2",
       ])
   }
+  @Test func `shows the rest when the past can't be read, and goes on from where it stopped`()
+    async
+  {
+    let question =
+      #"{"id":7,"task":"app-1","words":"Which?","options":[],"kind":"direction"}"#
+    let made = MadeUpServer([
+      "GET /v1/questions": (200, #"{"questions":[\#(question)]}"#),
+      "GET /v1/history?after=0": part(
+        [added(1, "app-1", "One"), ended(2, "app-1")], isComplete: false),
+    ])
+    let desk = await read(made)
+    #expect(desk.questions.count == 1 && desk.isRead && desk.unread == nil)
+    #expect(desk.past.finished.map(\.id) == ["app-1"])
+    #expect(!desk.isPastRead && desk.unreadPast == .offline)
+    made.answer("GET /v1/history?after=2", 200, part([event(3, "new", "{}")]).1)
+    await desk.refresh()
+    #expect(desk.unreadPast == .broken && desk.unread == nil)
+    made.answer("GET /v1/history?after=2", 200, part([ended(3, "app-1", "ready")]).1)
+    await desk.refresh()
+    #expect(desk.isPastRead && desk.unreadPast == nil && desk.past.finished.isEmpty)
+    #expect(desk.title(of: "app-1") == "One")
+    #expect(made.asked.filter { $0.line.hasSuffix("after=0") }.count == 1)
+  }
+  @Test func `stops when the server does not get any further`() async {
+    let desk = await read(
+      MadeUpServer(["GET /v1/history?after=0": part([], isComplete: false)]))
+    #expect(desk.unreadPast == .broken && !desk.isPastRead)
+  }
   @Test func `tells what the session at work says, and nothing of the one before`() async {
     let claimed = #"{"claim":1,"touches":[]}"#
     var events = [

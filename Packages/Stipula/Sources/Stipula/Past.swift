@@ -41,7 +41,7 @@ extension Event {
 package struct Past {
   package struct Finished: Equatable, Identifiable {
     package let id: String
-    package var title: String
+    package let title: String
     package let at: Int64
   }
   package struct Note: Equatable {
@@ -55,20 +55,30 @@ package struct Past {
   package private(set) var notes: [String: Note] = [:]
   private(set) var lastSeq = 0
   private var titles: [String: String] = [:]
+  /// When each finished task was finished, and by which event.
+  private var ends: [String: (seq: Int, at: Int64)] = [:]
 
-  /// An event that was already taken changes nothing.
-  mutating func take(_ event: Event) {
+  /// The last title of a task, whether or not it is still open.
+  func title(of task: String) -> String? { titles[task] }
+
+  /// Events that were already taken change nothing.
+  mutating func take(_ events: [Event]) {
+    guard let last = events.last, last.seq > lastSeq else { return }
+    for event in events { take(event) }
+    finished = ends.sorted { $0.value.seq < $1.value.seq }.map {
+      Finished(id: $0.key, title: titles[$0.key] ?? $0.key, at: $0.value.at)
+    }
+  }
+  private mutating func take(_ event: Event) {
     guard event.seq > lastSeq else { return }
     lastSeq = event.seq
     switch event {
-    case .taskAdded(let event): name(event.task, event.detail.title)
-    case .taskEdited(let event): name(event.task, event.detail.after.title)
+    case .taskAdded(let event): if let task = event.task { titles[task] = event.detail.title }
+    case .taskEdited(let event):
+      if let task = event.task { titles[task] = event.detail.after.title }
     case .stateChanged(let event):
       guard let task = event.task else { return }
-      finished.removeAll { $0.id == task }
-      if event.detail.after == .done {
-        finished.append(Finished(id: task, title: titles[task] ?? task, at: event.at))
-      }
+      ends[task] = event.detail.after == .done ? (event.seq, event.at) : nil
     // What an earlier session said is not what this one does.
     case .claimed(let event): if let task = event.task { notes[task] = nil }
     case .claimEnded(let event): if let task = event.task { notes[task] = nil }
@@ -77,12 +87,6 @@ package struct Past {
       notes[task] = Note(words: event.detail.note, at: event.at)
     default: break
     }
-  }
-
-  private mutating func name(_ task: String?, _ title: String) {
-    guard let task else { return }
-    titles[task] = title
-    if let index = finished.firstIndex(where: { $0.id == task }) { finished[index].title = title }
   }
 }
 

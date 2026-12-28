@@ -76,7 +76,7 @@ struct NewProjectView: View {
 }
 
 extension String {
-  fileprivate var isBlank: Bool { allSatisfy(\.isWhitespace) }
+  var isBlank: Bool { allSatisfy(\.isWhitespace) }
 }
 
 extension View {

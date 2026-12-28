@@ -14,6 +14,9 @@ package final class Desk {
   package private(set) var isRead = false
   /// Why the lists may be out of date.
   package private(set) var unread: Trouble?
+  /// The same two for `past`, which may be missing while the rest is there.
+  package private(set) var isPastRead = false
+  package private(set) var unreadPast: Trouble?
   /// Why something the person did didn't happen, until they have seen it.
   package private(set) var trouble: Trouble?
   /// The same for what is being added, told on the sheet it is typed in.
@@ -39,7 +42,9 @@ package final class Desk {
   }
 
   package var waiting: Int { asking.count + questions.count }
-  package func title(of task: String) -> String? { tasks.first { $0.task.id == task }?.task.title }
+  package func title(of task: String) -> String? {
+    tasks.first { $0.task.id == task }?.task.title ?? past.title(of: task)
+  }
 
   /// The open and the finished tasks that have all these words, the last finished first.
   package func find(_ words: String) -> (open: [OpenTask], finished: [Past.Finished]) {
@@ -64,9 +69,8 @@ package final class Desk {
     async let questions = server.questions()
     async let projects = server.projects()
     async let tasks = server.tasks()
-    async let events = server.history(after: past.lastSeq)
     do {
-      let read = try await (connections, questions, projects, tasks, events)
+      let read = try await (connections, questions, projects, tasks)
       // An older read must not bring back what a newer one saw gone.
       guard !Task.isCancelled, thisRead > shownRead else { return }
       shownRead = thisRead
@@ -74,7 +78,6 @@ package final class Desk {
       self.questions = read.1.filter { $0.decision == nil }
       self.projects = read.2
       self.tasks = read.3
-      for event in read.4 { past.take(event) }
       isRead = true
       unread = nil
     } catch {
@@ -82,6 +85,28 @@ package final class Desk {
       guard !Task.isCancelled, thisRead > shownRead else { return }
       let trouble = error as? Trouble ?? .broken
       if trouble == .signedOut { signedOut() } else { unread = trouble }
+      return
+    }
+    await readPast()
+  }
+
+  /// Goes on from the last event that is here, so that what was read is kept when the rest fails.
+  private func readPast() async {
+    do throws(Trouble) {
+      while true {
+        let before = past.lastSeq
+        let part = try await server.history(after: before)
+        guard !Task.isCancelled else { return }
+        past.take(part.events)
+        if part.isComplete { break }
+        // Asking the same again would never end.
+        guard past.lastSeq > before else { throw .broken }
+      }
+      isPastRead = true
+      unreadPast = nil
+    } catch {
+      guard !Task.isCancelled else { return }
+      if error == .signedOut { signedOut() } else { unreadPast = error }
     }
   }
 
@@ -98,6 +123,9 @@ package final class Desk {
   package func answer(_ question: Question, _ words: String) async -> Bool {
     await act(.question(question.id)) { () throws(Trouble) in
       try await server.answer(question, words)
+      // It is answered, whether or not the read after this works. Older reads don't know that.
+      questions.removeAll { $0.id == question.id }
+      shownRead = lastRead
     }
   }
   package func accept(_ task: String) async {

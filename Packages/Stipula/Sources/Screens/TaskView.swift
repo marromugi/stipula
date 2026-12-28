@@ -145,8 +145,10 @@ struct TaskView: View {
               "\(words("Doing now")) · \(Date(milliseconds: note?.at ?? holder.lastSeen).ago)"
           )
           .font(.caption).foregroundStyle(Quiet())
-          Text(note?.words ?? words("It has just started.")).font(.callout.weight(.semibold))
-            .lineSpacing(4).lineLimit(6)
+          Text(note?.words ?? words("It has not said yet what it does.")).font(
+            .callout.weight(.semibold)
+          )
+          .lineSpacing(4).lineLimit(6)
         }
         sessionLink(of: holder, isMain: true)
       } else {
@@ -188,12 +190,16 @@ struct TaskView: View {
   }
 
   @ViewBuilder private func news(of reading: TaskReading) -> some View {
-    let news = reading.news(after: seen ?? 0).prefix(5)
+    let all = reading.news(after: seen ?? 0)
+    let news = all.prefix(5)
     if let seen, !news.isEmpty {
       Heading(title: seen == 0 ? words("Lately") : words("Since you last looked"))
       VStack(alignment: .leading, spacing: 16) {
         ForEach(news, id: \.seq) { event in
           EventRow(event: event, time: Date(milliseconds: event.at).ago)
+        }
+        if all.count > news.count {
+          Button(words("History")) { part = .history }.buttonStyle(WideButtonStyle())
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -396,7 +402,7 @@ private struct WaitLabel: View {
     .foregroundStyle(Quiet())
   }
 
-  /// Its title, or its id when it is no longer open.
+  /// Its title, or its id until that is read.
   private func name(of task: String) -> String { desk.title(of: task) ?? task }
   private var title: String? {
     if wait.isBroken { return words("\(name(of: wait.onTask ?? "")) was dropped") }

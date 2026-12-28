@@ -24,8 +24,10 @@ struct SearchView: View {
         Heading(title: words("Done"), count: found.finished.count)
         FinishedList(tasks: found.finished, desk: desk)
       }
-      if !typed.isEmpty && found.open.isEmpty && found.finished.isEmpty {
-        Notice(title: words("No task has these words"))
+      if !found.open.isEmpty || !found.finished.isEmpty {
+        UnreadLabel(desk: desk, needsPast: true)
+      } else if !typed.isBlank {
+        NothingView(desk: desk, title: words("No task has these words"), needsPast: true)
           .frame(maxWidth: .infinity, minHeight: 200)
       }
     }

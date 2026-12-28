@@ -10,6 +10,7 @@ struct AnswerView: View {
   @State private var typed = ""
   /// What was pressed, until the person says that it may go.
   @State private var chosen: String?
+  @State private var isSendingWords = false
 
   private var written: String { typed.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -80,9 +81,16 @@ struct AnswerView: View {
     ) {
       Button(isLong(option) ? words("Send") : words("Send “\(option)”")) { send(option) }
     } message: {
-      if isLong(option) { Text(option) }
-      if question.kind == .approval { Text(words("This spends money or can’t be undone.")) }
+      warning(before: [isLong(option) ? option : nil, takesWords ? written : nil])
     }
+  }
+
+  /// All that is sent beside what the button says, in one text, as the window shows only one.
+  @ViewBuilder private func warning(before sent: [String?]) -> some View {
+    let undoable =
+      question.kind == .approval ? words("This spends money or can’t be undone.") : nil
+    let lines = (sent + [undoable]).compactMap(\.self).filter { !$0.isEmpty }
+    if !lines.isEmpty { Text(verbatim: lines.joined(separator: "\n\n")) }
   }
 
   /// The button of the window keeps to one line, so a long answer stands over it in full.
@@ -103,7 +111,7 @@ struct AnswerView: View {
       .font(.subheadline)
       if !written.isEmpty {
         Button {
-          send(nil)
+          isSendingWords = true
         } label: {
           Image(systemName: "arrow.up").font(.footnote.weight(.semibold))
             .foregroundStyle(Ink(isOnButton: true))
@@ -112,6 +120,13 @@ struct AnswerView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(words("Send"))
+        .confirmationDialog(
+          words("Send this answer?"), isPresented: $isSendingWords, titleVisibility: .visible
+        ) {
+          Button(words("Send")) { send(nil) }
+        } message: {
+          warning(before: [written])
+        }
       }
     }
     .padding(.leading, 18).padding(.trailing, written.isEmpty ? 18 : 2).padding(.vertical, 4)

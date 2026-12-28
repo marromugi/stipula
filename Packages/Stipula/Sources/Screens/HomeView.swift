@@ -6,6 +6,7 @@ struct HomeView: View {
   @State private var place = Place.home
   /// Counts up when a tab is started over.
   @State private var rounds: [Place: Int] = [:]
+  @State private var isSearching = false
 
   init(desk: Desk) { _desk = State(initialValue: desk) }
 
@@ -31,24 +32,18 @@ struct HomeView: View {
         place = chosen
       }
     )
+    .environment(\.isSearching, $isSearching)
     .tint(.primary)
     // What an agent asks shows up by itself while the app is looked at.
     .whileLookedAt {
       await desk.refresh()
       return desk.unread == nil
     }
-    .alert(
-      desk.trouble?.title ?? "",
-      isPresented: .init {
-        desk.trouble != nil
-      } set: { _ in
-        desk.dismissTrouble()
-      },
-      presenting: desk.trouble
-    ) { _ in
-      Button(words("OK")) {}
-    } message: {
-      Text($0.advice)
+    .tellsTrouble(of: desk, isInFront: !isSearching)
+    .sheet(isPresented: $isSearching) {
+      NavigationStack { SearchView(desk: desk) }
+        .tint(.primary)
+        .tellsTrouble(of: desk)
     }
   }
 
@@ -90,9 +85,27 @@ enum Screen: Hashable {
 
 extension EnvironmentValues {
   @Entry var place: Binding<Place> = .constant(.home)
+  @Entry var isSearching: Binding<Bool> = .constant(false)
 }
 
 extension View {
+  /// Says why something didn't happen. What lies under a sheet can't, so the sheet has to.
+  fileprivate func tellsTrouble(of desk: Desk, isInFront: Bool = true) -> some View {
+    alert(
+      desk.trouble?.title ?? "",
+      isPresented: .init {
+        isInFront && desk.trouble != nil
+      } set: {
+        if !$0 { desk.dismissTrouble() }
+      },
+      presenting: desk.trouble
+    ) { _ in
+      Button(words("OK")) {}
+    } message: {
+      Text($0.advice)
+    }
+  }
+
   func opensScreens(_ desk: Desk) -> some View {
     navigationDestination(for: Screen.self) { screen in
       switch screen {
@@ -112,7 +125,7 @@ extension View {
 
 private struct PlacesBar: View {
   let desk: Desk
-  @State private var isSearching = false
+  @Environment(\.isSearching) private var isSearching
   @Environment(\.place) private var current
 
   var body: some View {
@@ -126,7 +139,7 @@ private struct PlacesBar: View {
       .accessibilityAddTraits(.isTabBar)
       Spacer()
       Button {
-        isSearching = true
+        isSearching.wrappedValue = true
       } label: {
         Icon(.search).frame(width: 52, height: 52).contentShape(.circle)
           .glassEffect(.regular.interactive(), in: .circle)
@@ -136,9 +149,6 @@ private struct PlacesBar: View {
     }
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     .padding(.horizontal, 16).padding(.bottom, 4)
-    .sheet(isPresented: $isSearching) {
-      NavigationStack { SearchView(desk: desk) }.tint(.primary)
-    }
   }
 
   private func tab(of place: Place) -> some View {
@@ -191,9 +201,10 @@ private struct WhileLookedAt: ViewModifier {
 /// Says above the cards that it may be out of date. An empty one says so in its middle.
 struct UnreadLabel: View {
   let desk: Desk
+  var needsPast = false
 
   var body: some View {
-    if let trouble = desk.unread {
+    if let trouble = desk.unread ?? (needsPast ? desk.unreadPast : nil) {
       Label(trouble.title, systemImage: "wifi.exclamationmark")
         .font(.footnote).foregroundStyle(Quiet())
         .padding(.horizontal, 8)
@@ -205,12 +216,13 @@ struct UnreadLabel: View {
 struct NothingView: View {
   let desk: Desk
   let title: String
-  let advice: String
+  var advice: String?
+  var needsPast = false
 
   var body: some View {
-    if let trouble = desk.unread {
+    if let trouble = desk.unread ?? (needsPast ? desk.unreadPast : nil) {
       Notice(title: trouble.title, advice: trouble.advice) { await desk.refresh() }
-    } else if desk.isRead {
+    } else if desk.isRead && (desk.isPastRead || !needsPast) {
       Notice(title: title, advice: advice)
     } else {
       ProgressView()

@@ -573,13 +573,13 @@
         }
       }
     },
-    "It has just started.": {
+    "It has not said yet what it does.": {
       "extractionState": "manual",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "始めたところです。"
+            "value": "まだ何をしているか書かれていません。"
           }
         }
       }

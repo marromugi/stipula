@@ -35,7 +35,7 @@ struct DoneView: View {
         .buttonStyle(.plain)
         .accessibilityHint(words("Choose a day"))
       }
-      UnreadLabel(desk: desk)
+      UnreadLabel(desk: desk, needsPast: true)
       HStack(spacing: 0) {
         ForEach(days, id: \.self) { day in
           DayButton(day: day, count: finished[day]?.count ?? 0, isChosen: only == day) {
@@ -53,7 +53,7 @@ struct DoneView: View {
       if shown.isEmpty {
         NothingView(
           desk: desk, title: words("Nothing was finished in these days"),
-          advice: words("Choose the month to look at other days.")
+          advice: words("Choose the month to look at other days."), needsPast: true
         )
         .frame(maxWidth: .infinity, minHeight: 260)
       }

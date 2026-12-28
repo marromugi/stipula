@@ -166,7 +166,7 @@ struct ProjectView: View {
     }
     let waiting = desk.tasks(in: project, .waiting)
     if !waiting.isEmpty {
-      if showsWaiting {
+      if showsWaiting || waiting.contains(where: { $0.waits.contains(where: \.isBroken) }) {
         Heading(title: Standing.waiting.title, count: waiting.count)
         TaskList(tasks: waiting)
       } else {

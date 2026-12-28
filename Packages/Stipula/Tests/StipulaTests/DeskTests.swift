@@ -64,6 +64,24 @@ struct DeskTests {
     #expect(await desk.answer(first, "This"))
     #expect(made.asked.last { $0.line.hasPrefix("PUT") }?.body.contains("This") == true)
   }
+  @Test func `takes an answered question away, though the read after it fails`() async throws {
+    let line = "GET /v1/questions"
+    let made = MadeUpServer([
+      line: (200, #"{"questions":[\#(open)]}"#),
+      "PUT /v1/questions/7/answer": (200, #"{"decision":1}"#),
+    ])
+    let desk = await read(made)
+    let first = try #require(desk.questions.first)
+    made.hold(line)
+    let older = Task { await desk.refresh() }
+    try await until { made.isHolding(line) }
+    made.fail(line)
+    #expect(await desk.answer(first, "This"))
+    #expect(desk.questions.isEmpty && desk.unread == .offline)
+    made.letGo(line)
+    await older.value
+    #expect(desk.questions.isEmpty)
+  }
   @Test func `signs out when the server no longer knows the token`() async {
     var out = false
     let made = MadeUpServer(["GET /v1/tasks": (401, #"{"code":"signedOut"}"#)])

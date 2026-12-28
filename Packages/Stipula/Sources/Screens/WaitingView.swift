@@ -166,7 +166,8 @@ private struct AskingCard: View {
     VStack(alignment: .leading, spacing: 12) {
       Text(words("An agent wants to connect")).font(.caption).foregroundStyle(Quiet())
       HStack(spacing: 14) {
-        AgentFace(domain: asking.domain)
+        // Nothing is fetched from an agent, its image included, before it is allowed.
+        AgentFace(domain: nil)
         VStack(alignment: .leading, spacing: 2) {
           Text(asking.name).font(.callout.weight(.semibold))
           AgentOrigin(domain: asking.domain, host: asking.host)
