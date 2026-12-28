@@ -6,6 +6,8 @@ import Testing
 private let asking = #"{"id":"a1","name":"Agent","host":"localhost","code":"0042","askedAt":1}"#
 private let open =
   #"{"id":7,"task":"app-1","words":"Which?","options":["This","That"],"recommended":0,"kind":"direction"}"#
+private let other =
+  #"{"id":9,"task":"app-2","words":"When?","options":[],"kind":"direction"}"#
 private let answered =
   #"{"id":8,"task":"app-1","words":"Done?","options":[],"kind":"approval","decision":3}"#
 private let task =
@@ -63,6 +65,24 @@ struct DeskTests {
     made.answer("PUT /v1/questions/7/answer", 200, #"{"decision":1}"#)
     #expect(await desk.answer(first, "This"))
     #expect(made.asked.last { $0.line.hasPrefix("PUT") }?.body.contains("This") == true)
+  }
+  @Test func `takes an answered question away, though the read after it fails`() async throws {
+    let line = "GET /v1/questions"
+    let made = MadeUpServer([
+      line: (200, #"{"questions":[\#(open),\#(other)]}"#),
+      "PUT /v1/questions/7/answer": (200, #"{"decision":1}"#),
+    ])
+    let desk = await read(made)
+    let first = try #require(desk.questions.first)
+    made.hold(line)
+    let older = Task { await desk.refresh() }
+    try await until { made.isHolding(line) }
+    made.fail(line)
+    #expect(await desk.answer(first, "This"))
+    #expect(desk.questions.map(\.id) == [9] && desk.unread == .offline)
+    made.letGo(line)
+    await older.value
+    #expect(desk.questions.map(\.id) == [9])
   }
   @Test func `signs out when the server no longer knows the token`() async {
     var out = false

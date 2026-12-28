@@ -9,6 +9,8 @@
 #   ASC_ISSUER_ID=...
 #   DEVELOPMENT_TEAM=...
 #   STIPULA_HOST=...      where the server is, without https://
+#
+# The images in ~/.config/stipula/Glyphs.xcassets, named glyph-home and so on, take the place of the system's.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -47,6 +49,13 @@ rm -rf "$out"
 mkdir -p "$out"
 
 scripts/check-words
+# The drawn images may not be given on, so they stay out of the repository. See Icon.swift.
+rm -rf App/Glyphs.xcassets
+if [ -d "$HOME/.config/stipula/Glyphs.xcassets" ]; then
+  cp -R "$HOME/.config/stipula/Glyphs.xcassets" App/
+else
+  echo "no Glyphs.xcassets: this build shows the icons of the system"
+fi
 xcodegen generate --quiet
 # The versions the tests ran with, and no others.
 resolved=Stipula.xcodeproj/project.xcworkspace/xcshareddata/swiftpm

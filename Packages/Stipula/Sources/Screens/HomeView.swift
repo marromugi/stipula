@@ -3,15 +3,12 @@ import SwiftUI
 
 struct HomeView: View {
   @State private var desk: Desk
-  @State private var place = Place.waiting
+  @State private var place = Place.home
   /// Counts up when a tab is started over.
   @State private var rounds: [Place: Int] = [:]
-  private let signOut: () -> Void
+  @State private var isSearching = false
 
-  init(desk: Desk, signOut: @escaping () -> Void) {
-    _desk = State(initialValue: desk)
-    self.signOut = signOut
-  }
+  init(desk: Desk) { _desk = State(initialValue: desk) }
 
   var body: some View {
     TabView(selection: $place) {
@@ -35,18 +32,71 @@ struct HomeView: View {
         place = chosen
       }
     )
+    .environment(\.isSearching, $isSearching)
     .tint(.primary)
     // What an agent asks shows up by itself while the app is looked at.
     .whileLookedAt {
       await desk.refresh()
       return desk.unread == nil
     }
-    .alert(
+    .tellsTrouble(of: desk, isInFront: !isSearching)
+    .sheet(isPresented: $isSearching) {
+      NavigationStack { SearchView(desk: desk) }
+        .tint(.primary)
+        .tellsTrouble(of: desk)
+    }
+  }
+
+  @ViewBuilder private func root(of place: Place) -> some View {
+    switch place {
+    case .home: WaitingView(desk: desk)
+    case .projects: ProjectsView(desk: desk)
+    case .done: DoneView(desk: desk)
+    }
+  }
+}
+
+/// What a tab opens.
+enum Place: CaseIterable {
+  case home, projects, done
+
+  var title: String {
+    switch self {
+    case .home: words("Home")
+    case .projects: words("Projects")
+    case .done: words("Done")
+    }
+  }
+  var glyph: Glyph {
+    switch self {
+    case .home: .home
+    case .projects: .projects
+    case .done: .done
+    }
+  }
+}
+
+/// What is opened on top of a tab.
+enum Screen: Hashable {
+  case task(String)
+  case project(String)
+  case agents
+}
+
+extension EnvironmentValues {
+  @Entry var place: Binding<Place> = .constant(.home)
+  @Entry var isSearching: Binding<Bool> = .constant(false)
+}
+
+extension View {
+  /// Says why something didn't happen. What lies under a sheet can't, so the sheet has to.
+  fileprivate func tellsTrouble(of desk: Desk, isInFront: Bool = true) -> some View {
+    alert(
       desk.trouble?.title ?? "",
       isPresented: .init {
-        desk.trouble != nil
-      } set: { _ in
-        desk.dismissTrouble()
+        isInFront && desk.trouble != nil
+      } set: {
+        if !$0 { desk.dismissTrouble() }
       },
       presenting: desk.trouble
     ) { _ in
@@ -56,74 +106,73 @@ struct HomeView: View {
     }
   }
 
-  @ViewBuilder private func root(of place: Place) -> some View {
-    switch place {
-    case .waiting: WaitingView(desk: desk)
-    case .tasks: TasksView(desk: desk)
-    case .agents: AgentsView(desk: desk, signOut: signOut)
+  func opensScreens(_ desk: Desk) -> some View {
+    navigationDestination(for: Screen.self) { screen in
+      switch screen {
+      case .task(let id): TaskView(task: OpenedTask(id, desk: desk), desk: desk)
+      case .project(let id): ProjectView(id: id, desk: desk)
+      case .agents: AgentsView(desk: desk)
+      }
     }
   }
-}
 
-/// What a tab opens.
-enum Place: CaseIterable {
-  case waiting, tasks, agents
-
-  var title: String {
-    switch self {
-    case .waiting: words("Waiting for you")
-    case .tasks: words("Tasks")
-    case .agents: words("Agents")
-    }
-  }
-  var image: String {
-    switch self {
-    case .waiting: "tray"
-    case .tasks: "checklist"
-    case .agents: "point.3.connected.trianglepath.dotted"
-    }
-  }
-}
-
-extension EnvironmentValues {
-  @Entry var place: Binding<Place> = .constant(.waiting)
-}
-
-extension View {
-  /// The tabs, as images alone. The system's own bar keeps room for their names.
-  func placesBar(waiting: Int) -> some View {
-    safeAreaInset(edge: .bottom) { PlacesBar(waiting: waiting) }
+  /// The tabs, and the way to search. Only the open one shows its name, and the system's own bar
+  /// keeps room for all of them.
+  func placesBar(_ desk: Desk) -> some View {
+    safeAreaBar(edge: .bottom) { PlacesBar(desk: desk) }
   }
 }
 
 private struct PlacesBar: View {
-  let waiting: Int
+  let desk: Desk
+  @Environment(\.isSearching) private var isSearching
   @Environment(\.place) private var current
 
   var body: some View {
-    HStack(spacing: 2) {
-      ForEach(Place.allCases, id: \.self) { place in
-        Button {
-          current.wrappedValue = place
-        } label: {
-          Image(systemName: place.image)
-            .font(.system(size: 19, weight: .medium))
-            .frame(width: 74, height: 48)
-            .background(.primary.opacity(place == current.wrappedValue ? 0.18 : 0), in: .capsule)
-            .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(
-          place == .waiting && waiting > 0 ? "\(place.title), \(waiting)" : place.title
-        )
-        .accessibilityAddTraits(place == current.wrappedValue ? .isSelected : [])
-        .accessibilityShowsLargeContentViewer { Label(place.title, systemImage: place.image) }
+    HStack {
+      HStack(spacing: 2) {
+        ForEach(Place.allCases, id: \.self) { tab(of: $0) }
       }
+      .padding(4)
+      .glassEffect(.regular.interactive(), in: .capsule)
+      .accessibilityElement(children: .contain)
+      .accessibilityAddTraits(.isTabBar)
+      Spacer()
+      Button {
+        isSearching.wrappedValue = true
+      } label: {
+        Icon(.search).frame(width: 52, height: 52).contentShape(.circle)
+          .glassEffect(.regular.interactive(), in: .circle)
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(words("Search"))
     }
-    .padding(4)
-    .glassEffect(.regular.interactive(), in: .capsule)
-    .accessibilityElement(children: .contain)
-    .accessibilityAddTraits(.isTabBar)
+    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    .padding(.horizontal, 16).padding(.bottom, 4)
+  }
+
+  private func tab(of place: Place) -> some View {
+    let isOpen = place == current.wrappedValue
+    return Button {
+      current.wrappedValue = place
+    } label: {
+      HStack(spacing: 7) {
+        Icon(place.glyph)
+          .foregroundStyle(
+            place == .done ? AnyShapeStyle(Meaning.finished) : AnyShapeStyle(.primary))
+        if isOpen { Text(place.title).font(.footnote.weight(.semibold)).lineLimit(1) }
+      }
+      .padding(.horizontal, 15).frame(minHeight: 44)
+      .background(.primary.opacity(isOpen ? 0.16 : 0), in: .capsule)
+      .contentShape(.capsule)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(
+      place == .home && desk.waiting > 0
+        ? "\(place.title), \(words("Waiting for you")) \(desk.waiting)" : place.title
+    )
+    .accessibilityAddTraits(isOpen ? .isSelected : [])
+    .accessibilityShowsLargeContentViewer { Text(place.title) }
   }
 }
 
@@ -149,15 +198,16 @@ private struct WhileLookedAt: ViewModifier {
   }
 }
 
-/// Says above a list that it may be out of date. An empty one says so in its middle.
-struct UnreadRow: View {
+/// Says above the cards that it may be out of date. An empty one says so in its middle.
+struct UnreadLabel: View {
   let desk: Desk
+  var needsPast = false
 
   var body: some View {
-    if let trouble = desk.unread {
+    if let trouble = desk.unread ?? (needsPast ? desk.unreadPast : nil) {
       Label(trouble.title, systemImage: "wifi.exclamationmark")
-        .font(.footnote).foregroundStyle(.secondary)
-        .bareRow()
+        .font(.footnote).foregroundStyle(Quiet())
+        .padding(.horizontal, 8)
     }
   }
 }
@@ -166,12 +216,13 @@ struct UnreadRow: View {
 struct NothingView: View {
   let desk: Desk
   let title: String
-  let advice: String
+  var advice: String?
+  var needsPast = false
 
   var body: some View {
-    if let trouble = desk.unread {
+    if let trouble = desk.unread ?? (needsPast ? desk.unreadPast : nil) {
       Notice(title: trouble.title, advice: trouble.advice) { await desk.refresh() }
-    } else if desk.isRead {
+    } else if desk.isRead && (desk.isPastRead || !needsPast) {
       Notice(title: title, advice: advice)
     } else {
       ProgressView()
@@ -187,11 +238,11 @@ struct Notice: View {
 
   var body: some View {
     VStack(spacing: 8) {
-      Text(title).font(.callout.bold())
-      if let advice { Text(advice).font(.footnote).foregroundStyle(.secondary) }
+      Text(title).font(.callout.weight(.semibold))
+      if let advice { Text(advice).font(.footnote).foregroundStyle(Quiet()) }
       if let tryAgain {
         Button(words("Try again")) { Task { await tryAgain() } }
-          .buttonStyle(.glass).font(.footnote.bold()).padding(.top, 8)
+          .buttonStyle(.glass).font(.footnote.weight(.semibold)).padding(.top, 8)
       }
     }
     .multilineTextAlignment(.center)

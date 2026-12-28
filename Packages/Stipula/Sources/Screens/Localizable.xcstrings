@@ -1,35 +1,79 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "%@ is done": {
+    "%@ being worked on": {
       "extractionState": "manual",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@が完了"
+            "value": "%@つ作業中"
           }
         }
       }
     },
-    "%@ was dropped": {
+    "%@ can be started": {
       "extractionState": "manual",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@は中止されました"
+            "value": "できること%@件"
           }
         }
       }
     },
-    "%@, seen %@": {
+    "%@ finished": {
       "extractionState": "manual",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@、最後の動きは%2$@"
+            "value": "%@件完了"
+          }
+        }
+      }
+    },
+    "“%@” is done": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」が完了"
+          }
+        }
+      }
+    },
+    "%@ proposed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@つ提案あり"
+          }
+        }
+      }
+    },
+    "%@ waiting for you": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@つ返事を待っています"
+          }
+        }
+      }
+    },
+    "“%@” was dropped": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」は中止されました"
           }
         }
       }
@@ -51,7 +95,18 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "始めてよいことになりました"
+            "value": "承認"
+          }
+        }
+      }
+    },
+    "Access goes to": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アクセスの送り先"
           }
         }
       }
@@ -85,6 +140,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "プロジェクトを足してから、エージェントが始めるタスクを足してください。"
+          }
+        }
+      }
+    },
+    "Add a task for an agent to start on.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントが始めるタスクを足してください。"
+          }
+        }
+      }
+    },
+    "Add a word": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ひとこと添える"
           }
         }
       }
@@ -194,7 +271,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "始められる"
+            "value": "できること"
           }
         }
       }
@@ -221,13 +298,13 @@
         }
       }
     },
-    "Choose": {
+    "Choose a day": {
       "extractionState": "manual",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "選んでください"
+            "value": "日を選ぶ"
           }
         }
       }
@@ -239,6 +316,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "プロジェクトに別のIDを付けてください。"
+          }
+        }
+      }
+    },
+    "Choose the month to look at other days.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右上の月を押すと、ほかの日を見られます。"
+          }
+        }
+      }
+    },
+    "Close": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閉じる"
+          }
+        }
+      }
+    },
+    "Connected": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "つないだ日"
+          }
+        }
+      }
+    },
+    "Content": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容"
           }
         }
       }
@@ -309,6 +430,17 @@
         }
       }
     },
+    "Doing now": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "いましていること"
+          }
+        }
+      }
+    },
     "Done": {
       "extractionState": "manual",
       "localizations": {
@@ -359,7 +491,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アクセスを終える"
+            "value": "接続を切る"
           }
         }
       }
@@ -370,7 +502,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@のアクセスを終えますか?"
+            "value": "%@との接続を切りますか?"
           }
         }
       }
@@ -386,6 +518,17 @@
         }
       }
     },
+    "Home": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ホーム"
+          }
+        }
+      }
+    },
     "ID": {
       "extractionState": "manual",
       "localizations": {
@@ -393,17 +536,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "ID"
-          }
-        }
-      }
-    },
-    "In your own words": {
-      "extractionState": "manual",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自分の言葉で"
           }
         }
       }
@@ -437,6 +569,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "表示した後に変わりました"
+          }
+        }
+      }
+    },
+    "It has not said yet what it does.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まだ何をしているか書かれていません。"
           }
         }
       }
@@ -485,24 +628,24 @@
         }
       }
     },
-    "Last seen": {
+    "Last used": {
       "extractionState": "manual",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最後の動き"
+            "value": "最後に使った時"
           }
         }
       }
     },
-    "Last used %@": {
+    "Lately": {
       "extractionState": "manual",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最後に使ったのは%@"
+            "value": "最近の動き"
           }
         }
       }
@@ -529,13 +672,13 @@
         }
       }
     },
-    "Needs your approval": {
+    "Name not checked": {
       "extractionState": "manual",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "要許可"
+            "value": "名前は未確認"
           }
         }
       }
@@ -595,6 +738,39 @@
         }
       }
     },
+    "No projects": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトはありません"
+          }
+        }
+      }
+    },
+    "No task has these words": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "見つかりませんでした"
+          }
+        }
+      }
+    },
+    "Not checked": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未確認"
+          }
+        }
+      }
+    },
     "Not done": {
       "extractionState": "manual",
       "localizations": {
@@ -602,6 +778,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "未完了"
+          }
+        }
+      }
+    },
+    "Not ready to start": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まだ始められない"
           }
         }
       }
@@ -617,6 +804,17 @@
         }
       }
     },
+    "Nothing going on": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動きなし"
+          }
+        }
+      }
+    },
     "Nothing waits for you": {
       "extractionState": "manual",
       "localizations": {
@@ -628,6 +826,28 @@
         }
       }
     },
+    "Nothing was decided yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まだ決定はありません"
+          }
+        }
+      }
+    },
+    "Nothing was finished in these days": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この期間に完了したものはありません"
+          }
+        }
+      }
+    },
     "OK": {
       "extractionState": "manual",
       "localizations": {
@@ -635,17 +855,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "OK"
-          }
-        }
-      }
-    },
-    "On it": {
-      "extractionState": "manual",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "担当"
           }
         }
       }
@@ -678,7 +887,18 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "プロジェクトを追加"
+            "value": "プロジェクトの追加"
+          }
+        }
+      }
+    },
+    "Projects": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクト"
           }
         }
       }
@@ -701,6 +921,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "エージェントからの提案"
+          }
+        }
+      }
+    },
+    "Published by": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公開元"
           }
         }
       }
@@ -738,6 +969,17 @@
         }
       }
     },
+    "Read all of it": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部読む"
+          }
+        }
+      }
+    },
     "Recommended": {
       "extractionState": "manual",
       "localizations": {
@@ -760,6 +1002,28 @@
         }
       }
     },
+    "Search": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "さがす"
+          }
+        }
+      }
+    },
+    "Search tasks": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タスクをさがす"
+          }
+        }
+      }
+    },
     "Send": {
       "extractionState": "manual",
       "localizations": {
@@ -767,6 +1031,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "送る"
+          }
+        }
+      }
+    },
+    "Send this answer?": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この答えを送りますか?"
           }
         }
       }
@@ -800,6 +1075,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "サインアウト"
+          }
+        }
+      }
+    },
+    "Since you last looked": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前に見てから"
           }
         }
       }
@@ -843,7 +1129,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タスクを追加"
+            "value": "追加"
           }
         }
       }
@@ -854,18 +1140,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タスクを変更"
-          }
-        }
-      }
-    },
-    "Tasks": {
-      "extractionState": "manual",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "タスク"
+            "value": "変更"
           }
         }
       }
@@ -899,17 +1174,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "このIDは使われています"
-          }
-        }
-      }
-    },
-    "This question is no longer open.": {
-      "extractionState": "manual",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "この質問はもう終わっています。"
           }
         }
       }
@@ -986,7 +1250,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "待ちを追加"
+            "value": "待ち"
           }
         }
       }
@@ -997,18 +1261,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "待ちを解除"
-          }
-        }
-      }
-    },
-    "Waiting": {
-      "extractionState": "manual",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "待ち"
+            "value": "待ちの終わり"
           }
         }
       }
@@ -1024,24 +1277,13 @@
         }
       }
     },
-    "Waits for %@": {
+    "Waits for “%@”": {
       "extractionState": "manual",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@を待っています"
-          }
-        }
-      }
-    },
-    "Waits for your answer": {
-      "extractionState": "manual",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "あなたの返事を待っています"
+            "value": "「%@」を待っています"
           }
         }
       }
@@ -1068,13 +1310,13 @@
         }
       }
     },
-    "When an agent connects, allow it in “Waiting for you”.": {
+    "When an agent connects, allow it on the first screen.": {
       "extractionState": "manual",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "エージェントがつなぎに来たら、「返事待ち」で許可してください。"
+            "value": "エージェントがつなぎに来たら、ホームで許可してください。"
           }
         }
       }
@@ -1085,7 +1327,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "作業の場所を変更"
+            "value": "ブランチ"
           }
         }
       }
@@ -1096,7 +1338,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "作業を開始"
+            "value": "担当"
           }
         }
       }
@@ -1107,7 +1349,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "作業を終了"
+            "value": "担当の終わり"
           }
         }
       }

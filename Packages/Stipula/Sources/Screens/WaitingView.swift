@@ -1,74 +1,84 @@
 import Stipula
 import SwiftUI
 
+/// The first screen: what waits for the person, and under it what is being worked on.
 struct WaitingView: View {
   let desk: Desk
 
-  /// Nothing waits, as far as the server says right now.
-  private var isClear: Bool { desk.isRead && desk.unread == nil && desk.waiting == 0 }
   private var started: [OpenTask] { desk.tasks.filter { Standing(of: $0) == .started } }
 
   var body: some View {
-    List {
-      if desk.waiting > 0 { UnreadRow(desk: desk) }
+    Cards(desk: desk) {
+      if desk.waiting > 0 {
+        HStack(spacing: 8) {
+          Dot(meaning: .waiting)
+          Text(verbatim: "\(words("Waiting for you")) \(desk.waiting)")
+        }
+        .font(.subheadline.weight(.semibold))
+        .padding(.leading, 8).frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+      }
+      if desk.isRead { UnreadLabel(desk: desk) }
       // First, as they are gone after some minutes.
-      ForEach(desk.asking, id: \.id) { AskingRow(asking: $0, desk: desk).plainRow() }
+      ForEach(desk.asking, id: \.id) { AskingCard(asking: $0, desk: desk) }
       ForEach(desk.questions, id: \.id) { question in
-        NavigationLink(value: question) { QuestionRow(question: question, desk: desk) }
-          .plainRow()
+        if question.id == desk.questions.first?.id {
+          FirstQuestion(question: question, desk: desk)
+        } else {
+          NavigationLink(value: Screen.task(question.task)) {
+            QuestionRow(question: question, desk: desk)
+          }
+          .buttonStyle(.plain)
+        }
       }
       if desk.waiting == 0 {
         NothingView(
           desk: desk, title: words("Nothing waits for you"),
           advice: words("Questions from your agents show up here.")
         )
-        .frame(maxWidth: .infinity, minHeight: 260)
-        .bareRow()
-        if !started.isEmpty {
-          Heading(title: Standing.started.title, count: started.count)
-          ForEach(started, id: \.task.id) { TaskRow(open: $0) }
-        }
+        .frame(maxWidth: .infinity, minHeight: started.isEmpty ? 420 : 200)
+      }
+      if !started.isEmpty {
+        Heading(title: Standing.started.title, count: started.count)
+        ForEach(started, id: \.task.id) { StartedRow(open: $0, desk: desk) }
       }
     }
-    .onBackdrop(isLit: desk.waiting > 0)
-    .safeAreaBar(edge: .top) {
-      ScreenTitle(
-        title: Place.waiting.title,
-        caption: isClear ? "ALL CLEAR" : "WAITING FOR YOU"
-      ) {
-        if isClear || desk.waiting > 0 {
-          WaitingCount(count: desk.waiting)
-        }
-      }
-    }
-    .placesBar(waiting: desk.waiting)
-    .navigationTitle(Place.waiting.title)
+    .placesBar(desk)
+    .opensScreens(desk)
+    .navigationTitle(Place.home.title)
     #if os(iOS)
       .toolbarVisibility(.hidden, for: .navigationBar)
     #endif
-    .navigationDestination(for: Question.self) { QuestionView(question: $0, desk: desk) }
-    .navigationDestination(for: String.self) {
-      TaskView(task: OpenedTask($0, desk: desk), desk: desk)
-    }
     .refreshable { await desk.refresh() }
   }
 }
 
-private struct WaitingCount: View {
-  let count: Int
-  @Environment(\.colorScheme) private var colorScheme
-
-  /// Dark enough to read on white, where the signal itself is too light for a letter.
-  private var lit: Color {
-    colorScheme == .dark ? .signal : Color(red: 0.89, green: 0.31, blue: 0.06)
-  }
+/// The question that has waited longest, to be answered at once.
+private struct FirstQuestion: View {
+  let question: Question
+  let desk: Desk
 
   var body: some View {
-    Text(verbatim: "\(count)")
-      .font(.system(size: 68, weight: .semibold).width(.condensed))
-      .frame(height: 50)
-      .foregroundStyle(count > 0 ? lit : .secondary)
-      .contentTransition(.numericText())
+    VStack(alignment: .leading, spacing: 14) {
+      NavigationLink(value: Screen.task(question.task)) {
+        VStack(alignment: .leading, spacing: 6) {
+          HStack {
+            Text(desk.origin(of: question.task)).lineLimit(1)
+            Spacer()
+            Image(systemName: "chevron.right").fontWeight(.semibold).foregroundStyle(.primary)
+              .accessibilityHidden(true)
+          }
+          .font(.caption).foregroundStyle(Quiet())
+          QuestionWords(question: question)
+        }
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      AnswerView(question: question, desk: desk, takesWords: question.options.isEmpty)
+    }
+    .padding(20)
+    .card(34)
   }
 }
 
@@ -77,100 +87,116 @@ private struct QuestionRow: View {
   let desk: Desk
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 5) {
-      QuestionKind(question: question)
-      Text(question.words).font(.body.bold()).lineLimit(3)
-      Text(desk.title(of: question.task) ?? question.task)
-        .font(.caption).foregroundStyle(.secondary)
-    }
+    RowLabel(caption: desk.origin(of: question.task), title: question.words)
+      .card(isPressed: true)
   }
 }
 
-/// Whether a question asks to go ahead with what can't be taken back.
-struct QuestionKind: View {
-  let question: Question
+/// A line of a card that opens something.
+struct RowLabel: View {
+  var caption: String?
+  let title: String
 
   var body: some View {
-    if question.kind == .approval {
-      VStack(alignment: .leading, spacing: 5) {
-        Tag(text: words("Needs your approval"))
-        Text(words("This spends money or can’t be undone.")).font(.caption.bold())
-          .fixedSize(horizontal: false, vertical: true)
+    HStack(spacing: 10) {
+      VStack(alignment: .leading, spacing: 3) {
+        if let caption { Text(caption).font(.caption).foregroundStyle(Quiet()).lineLimit(1) }
+        Text(title).font(.subheadline.weight(.semibold)).lineLimit(2)
       }
-    } else {
-      Text(words("Question")).font(.caption.bold()).foregroundStyle(.secondary)
+      Spacer(minLength: 0)
+      Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+        .accessibilityHidden(true)
     }
+    .multilineTextAlignment(.leading)
+    .padding(.horizontal, 20).padding(.vertical, 14)
+    .frame(minHeight: 48)
+    .contentShape(.rect)
   }
 }
 
-private struct AskingRow: View {
+/// A task that is being worked on, with what its session does now.
+struct StartedRow: View {
+  let open: OpenTask
+  let desk: Desk
+
+  var body: some View {
+    NavigationLink(value: Screen.task(open.task.id)) {
+      HStack(spacing: 14) {
+        if let holder = open.holder {
+          Icon(Glyph(place: holder.place), size: 19).keepsInShape()
+            .foregroundStyle(Meaning.working)
+            .frame(width: 38, height: 38)
+            .background(.primary.opacity(0.1), in: .circle)
+        }
+        VStack(alignment: .leading, spacing: 2) {
+          Text(open.task.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+            .multilineTextAlignment(.leading)
+          HStack(spacing: 0) {
+            if let doing { Text(doing) }
+            // A long note is cut, and never the time after it.
+            if let seen { Text(verbatim: doing == nil ? seen : " · \(seen)").layoutPriority(1) }
+          }
+          .font(.caption).foregroundStyle(Quiet()).lineLimit(1)
+        }
+        Spacer(minLength: 0)
+      }
+      .padding(.leading, 12).padding(.trailing, 18).padding(.vertical, 11)
+      .contentShape(.rect)
+      .card(isPressed: true)
+    }
+    .buttonStyle(.plain)
+  }
+
+  private var seen: String? { open.holder.map { Date(milliseconds: $0.lastSeen).ago } }
+  private var doing: String? {
+    // An old note may be of a session that has left since.
+    desk.unreadPast == nil ? desk.past.notes[open.task.id]?.words.firstLine : nil
+  }
+}
+
+extension String {
+  var firstLine: String { split(separator: "\n").first.map(String.init) ?? self }
+}
+
+private struct AskingCard: View {
   let asking: Asking
   let desk: Desk
   @State private var isAllowing = false
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Text(words("An agent wants to connect"))
-        .font(.caption.bold()).foregroundStyle(.secondary)
-      HStack(spacing: 16) {
-        Text(asking.code)
-          .font(.system(size: 46, weight: .semibold).width(.condensed))
-          .fixedSize()
-          .accessibilityLabel(asking.code.map(String.init).joined(separator: " "))
+    VStack(alignment: .leading, spacing: 12) {
+      Text(words("An agent wants to connect")).font(.caption).foregroundStyle(Quiet())
+      HStack(spacing: 14) {
+        // Nothing is fetched from an agent, its image included, before it is allowed.
+        AgentFace(domain: nil)
         VStack(alignment: .leading, spacing: 2) {
-          Text(asking.name).font(.subheadline.bold())
-          Text(words("Allow it only if the page you opened shows this number."))
-            .font(.footnote)
-            .fixedSize(horizontal: false, vertical: true)
+          Text(asking.name).font(.callout.weight(.semibold))
+          AgentOrigin(domain: asking.domain, host: asking.host)
         }
       }
-      AgentOrigin(domain: asking.domain, host: asking.host)
-      HStack(spacing: 10) {
-        Button {
-          Task { await desk.refuse(asking) }
-        } label: {
-          Text(words("Refuse")).frame(maxWidth: .infinity, minHeight: 30)
-        }
-        // Rows move when others ask, so a tap alone could let in another agent.
-        Button {
-          isAllowing = true
-        } label: {
-          Text(words("Allow")).frame(maxWidth: .infinity, minHeight: 30)
-        }
-        .confirmationDialog(
-          words("Allow \(asking.name)?"), isPresented: $isAllowing, titleVisibility: .visible
-        ) {
-          Button(words("Allow")) { Task { await desk.allow(asking) } }
-        } message: {
-          Text(words("Its number is \(asking.code)."))
-        }
+      Text(asking.code)
+        .font(.system(size: 40, weight: .semibold)).monospacedDigit().fixedSize()
+        .accessibilityLabel(asking.code.map(String.init).joined(separator: " "))
+      Text(words("Allow it only if the page you opened shows this number."))
+        .font(.footnote).foregroundStyle(Quiet())
+        .fixedSize(horizontal: false, vertical: true)
+      HStack(spacing: 8) {
+        Button(words("Refuse")) { Task { await desk.refuse(asking) } }
+        // Cards move when others ask, so a tap alone could let in another agent.
+        Button(words("Allow")) { isAllowing = true }
+          .confirmationDialog(
+            words("Allow \(asking.name)?"), isPresented: $isAllowing, titleVisibility: .visible
+          ) {
+            Button(words("Allow")) { Task { await desk.allow(asking) } }
+          } message: {
+            Text(words("Its number is \(asking.code)."))
+          }
       }
-      .font(.subheadline.bold())
-      .buttonStyle(.glass)
+      .buttonStyle(WideButtonStyle())
       .disabled(desk.busy.contains(.asking(asking.id)))
     }
-    .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
-  }
-}
-
-/// Who an agent is, as far as anyone has checked.
-struct AgentOrigin: View {
-  let domain: String?
-  let host: String
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      if let domain {
-        Label(words("Published by \(domain)"), systemImage: "checkmark.seal")
-      } else {
-        Label(
-          words("It gave this name itself. Nobody has checked it."),
-          systemImage: "questionmark.circle")
-      }
-      Label(words("Access goes to \(host)"), systemImage: "arrow.right.circle")
-    }
-    .font(.caption)
-    .foregroundStyle(.secondary)
-    .fixedSize(horizontal: false, vertical: true)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(20)
+    .card(34)
   }
 }

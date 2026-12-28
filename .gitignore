@@ -5,4 +5,5 @@ node_modules
 .DS_Store
 .build/
 *.xcodeproj/
+App/Glyphs.xcassets/
 __pycache__/

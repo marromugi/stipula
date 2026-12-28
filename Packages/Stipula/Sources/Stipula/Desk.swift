@@ -1,3 +1,4 @@
+internal import Foundation
 import Observation
 
 /// What the person sees and does once signed in.
@@ -8,10 +9,14 @@ package final class Desk {
   package private(set) var questions: [Question] = []
   package private(set) var projects: [Project] = []
   package private(set) var tasks: [OpenTask] = []
+  package private(set) var past = Past()
   /// Nothing is said to be empty before it was read once.
   package private(set) var isRead = false
   /// Why the lists may be out of date.
   package private(set) var unread: Trouble?
+  /// The same two for `past`, which may be missing while the rest is there.
+  package private(set) var isPastRead = false
+  package private(set) var unreadPast: Trouble?
   /// Why something the person did didn't happen, until they have seen it.
   package private(set) var trouble: Trouble?
   /// The same for what is being added, told on the sheet it is typed in.
@@ -37,7 +42,25 @@ package final class Desk {
   }
 
   package var waiting: Int { asking.count + questions.count }
-  package func title(of task: String) -> String? { tasks.first { $0.task.id == task }?.task.title }
+  package func title(of task: String) -> String? {
+    tasks.first { $0.task.id == task }?.task.title ?? past.title(of: task)
+  }
+
+  /// The open and the finished tasks that have all these words, the last finished first.
+  package func find(_ words: String) -> (open: [OpenTask], finished: [Past.Finished]) {
+    let words = words.split(whereSeparator: \.isWhitespace)
+    guard !words.isEmpty else { return ([], []) }
+    func hasAll(_ text: String) -> Bool {
+      words.allSatisfy { text.range(of: $0, options: Self.loosely) != nil }
+    }
+    return (
+      tasks.filter { hasAll("\($0.task.id) \($0.task.title)\n\($0.task.words)") },
+      past.finished.reversed().filter { hasAll("\($0.id) \($0.title)") }
+    )
+  }
+  private static let loosely: String.CompareOptions = [
+    .caseInsensitive, .diacriticInsensitive, .widthInsensitive,
+  ]
 
   package func refresh() async {
     lastRead += 1
@@ -62,6 +85,29 @@ package final class Desk {
       guard !Task.isCancelled, thisRead > shownRead else { return }
       let trouble = error as? Trouble ?? .broken
       if trouble == .signedOut { signedOut() } else { unread = trouble }
+      return
+    }
+    await readPast(thisRead)
+  }
+
+  /// Goes on from the last event that is here, so that what was read is kept when the rest fails.
+  private func readPast(_ thisRead: Int) async {
+    do throws(Trouble) {
+      while true {
+        let before = past.lastSeq
+        let part = try await server.history(after: before)
+        guard !Task.isCancelled else { return }
+        past.take(part.events)
+        if part.isComplete { break }
+        // Asking the same again would never end.
+        guard past.lastSeq > before else { throw .broken }
+      }
+      isPastRead = true
+      unreadPast = nil
+    } catch {
+      // A newer read says itself whether it worked.
+      guard !Task.isCancelled, thisRead == lastRead else { return }
+      if error == .signedOut { signedOut() } else { unreadPast = error }
     }
   }
 
@@ -78,6 +124,9 @@ package final class Desk {
   package func answer(_ question: Question, _ words: String) async -> Bool {
     await act(.question(question.id)) { () throws(Trouble) in
       try await server.answer(question, words)
+      // It is answered, whether or not the read after this works. Older reads don't know that.
+      questions.removeAll { $0.id == question.id }
+      shownRead = lastRead
     }
   }
   package func accept(_ task: String) async {

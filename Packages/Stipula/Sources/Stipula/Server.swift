@@ -15,6 +15,7 @@ package typealias Connection = Components.Schemas.Connection
 package typealias Project = Components.Schemas.Project
 package typealias OpenTask = Components.Schemas.OpenTask
 package typealias TaskReading = Components.Schemas.TaskReading
+package typealias Decision = Components.Schemas.Decision
 package typealias Wait = Components.Schemas.Wait
 package typealias Event = Components.Schemas.Event
 
@@ -107,6 +108,13 @@ package struct Server {
   }
   func tasks() async throws(Trouble) -> [OpenTask] {
     try await asked { try await client.listTasks().ok.body.json.tasks }
+  }
+  /// What happened after the event `seq`, the oldest first, as much as the server gives at once.
+  func history(after seq: Int) async throws(Trouble) -> (events: [Event], isComplete: Bool) {
+    try await asked {
+      let part = try await client.readHistory(query: .init(after: seq)).ok.body.json
+      return (part.events, part.isComplete)
+    }
   }
   func addTask(to project: String, title: String, words: String) async throws(Trouble) {
     try await changing {

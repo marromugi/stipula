@@ -1,40 +1,73 @@
 import Stipula
+import SwiftUI
 
-extension Event {
-  var seq: Int {
-    switch self {
-    case .projectAdded(let event): event.seq
-    case .taskAdded(let event): event.seq
-    case .taskEdited(let event): event.seq
-    case .stateChanged(let event): event.seq
-    case .claimed(let event): event.seq
-    case .moved(let event): event.seq
-    case .overlapped(let event): event.seq
-    case .waitAdded(let event): event.seq
-    case .targetEnded(let event): event.seq
-    case .waitRemoved(let event): event.seq
-    case .claimEnded(let event): event.seq
-    case .noted(let event): event.seq
-    case .asked(let event): event.seq
-    case .decided(let event): event.seq
+/// All that happened, on one line from the last thing to the first.
+struct HistoryList: View {
+  let events: [Event]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      ForEach(events, id: \.seq) { event in
+        EventRow(event: event, time: Date(milliseconds: event.at).stamp)
+          .padding(.bottom, 20)
+          .background(alignment: .topLeading) {
+            if event.seq != events.last?.seq {
+              Rectangle().fill(.primary.opacity(0.2)).frame(width: 1)
+                .padding(.top, 38).padding(.bottom, 4).padding(.leading, 16)
+            }
+          }
+      }
     }
   }
-  var at: Int64 {
+}
+
+/// What was said or done, and under it what kind of thing that is.
+struct EventRow: View {
+  let event: Event
+  let time: String
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 14) {
+      Icon(event.glyph, size: 17).keepsInShape()
+        .foregroundStyle(event.meaning.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary))
+        .frame(width: 33, height: 33)
+        .background(
+          event.meaning.map { AnyShapeStyle($0.opacity(0.18)) }
+            ?? AnyShapeStyle(.primary.opacity(0.1)), in: .circle)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(event.detail ?? event.title).font(.subheadline.weight(.semibold))
+        Text(verbatim: event.detail == nil ? time : "\(event.title) · \(time)")
+          .font(.caption).foregroundStyle(Quiet())
+      }
+      .fixedSize(horizontal: false, vertical: true)
+    }
+    .accessibilityElement(children: .combine)
+  }
+}
+
+extension Event {
+  var glyph: Glyph {
     switch self {
-    case .projectAdded(let event): event.at
-    case .taskAdded(let event): event.at
-    case .taskEdited(let event): event.at
-    case .stateChanged(let event): event.at
-    case .claimed(let event): event.at
-    case .moved(let event): event.at
-    case .overlapped(let event): event.at
-    case .waitAdded(let event): event.at
-    case .targetEnded(let event): event.at
-    case .waitRemoved(let event): event.at
-    case .claimEnded(let event): event.at
-    case .noted(let event): event.at
-    case .asked(let event): event.at
-    case .decided(let event): event.at
+    case .projectAdded: .projects
+    case .taskAdded, .waitAdded: .add
+    case .taskEdited: .change
+    case .stateChanged(let event): event.detail.after == .done ? .done : .change
+    case .claimed(let event): event.detail.branch == nil ? .agent : .branch
+    case .moved, .overlapped: .branch
+    case .targetEnded, .waitRemoved: .change
+    case .claimEnded: .agent
+    case .noted: .note
+    case .asked: .question
+    case .decided: .decision
+    }
+  }
+  var meaning: Meaning? {
+    switch self {
+    case .asked: .waiting
+    case .decided: .decided
+    case .claimed: .working
+    case .stateChanged(let event): event.detail.after == .done ? .finished : nil
+    default: nil
     }
   }
   var title: String {
@@ -55,7 +88,7 @@ extension Event {
     case .waitAdded: words("Wait added")
     case .targetEnded(let event):
       event.detail.how == .done
-        ? words("\(event.detail.onTask) is done") : words("\(event.detail.onTask) was dropped")
+        ? words("“\(event.detail.onTask)” is done") : words("“\(event.detail.onTask)” was dropped")
     case .waitRemoved: words("Wait removed")
     case .claimEnded: words("Work stopped")
     case .noted: words("Note")

@@ -27,6 +27,7 @@ final nonisolated class MadeUpServer: ClientTransport {
       "GET /v1/questions": (200, #"{"questions":[]}"#),
       "GET /v1/projects": (200, #"{"projects":[]}"#),
       "GET /v1/tasks": (200, #"{"tasks":[]}"#),
+      "GET /v1/history?after=0": (200, #"{"events":[],"isComplete":true}"#),
     ]
     self.answers = Mutex(empty.merging(answers) { $1 })
   }
