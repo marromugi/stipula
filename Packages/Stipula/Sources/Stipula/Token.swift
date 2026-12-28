@@ -5,7 +5,7 @@ package nonisolated struct Token: Equatable, Sendable {
   package enum Kind: Sendable {
     case plain, comment, keyword, name, string, value
   }
-  package let text: String
+  package fileprivate(set) var text: String
   package let kind: Kind
 
   /// Reads the spans that highlight.js puts around the letters of a code. Nil when what is
@@ -30,11 +30,26 @@ package nonisolated struct Token: Equatable, Sendable {
       } else {
         let letters = rest.prefix { $0 != "<" }
         rest = rest[letters.endIndex...]
-        tokens.append(Token(text: String(letters).unescaped(), kind: kinds[kinds.count - 1]))
+        tokens.add(String(letters).unescaped(), as: kinds[kinds.count - 1])
       }
     }
     let isWhole = tokens.lazy.map(\.text).joined().utf8.elementsEqual(code.utf8)
     return isWhole ? tokens : nil
+  }
+}
+
+extension [Token] {
+  /// highlight.js may part the `1` of `1️⃣` from the rest of it, and in two colors it isn't drawn
+  /// as one. So what belongs to the letter before goes with that.
+  fileprivate nonisolated mutating func add(_ text: String, as kind: Token.Kind) {
+    var rest = text.unicodeScalars[...]
+    if !isEmpty {
+      while let next = rest.first, "\(self[count - 1].text.suffix(1))\(next)".count == 1 {
+        self[count - 1].text.unicodeScalars.append(next)
+        rest.removeFirst()
+      }
+    }
+    if !rest.isEmpty { append(Token(text: String(rest), kind: kind)) }
   }
 }
 
