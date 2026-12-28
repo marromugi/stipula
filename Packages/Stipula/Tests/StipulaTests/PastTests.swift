@@ -79,6 +79,18 @@ struct PastTests {
     #expect(desk.title(of: "app-1") == "One")
     #expect(made.asked.filter { $0.line.hasSuffix("after=0") }.count == 1)
   }
+  @Test func `reads the last words of the session at work from the task's own history`() throws {
+    let claimed = #"{"claim":1,"touches":[]}"#
+    let history = [
+      event(1, "claimed", claimed), event(2, "noted", #"{"note":"Reading"}"#),
+      event(3, "claimed", claimed), event(4, "noted", #"{"note":"Building"}"#),
+      event(5, "noted", #"{"note":"Testing"}"#),
+    ]
+    let json =
+      #"{"task":{"id":"app-1","project":"app","title":"A task","words":"Do it","version":1,"state":"ready"},"waits":[],"decisions":[],"questions":[],"history":[\#(history.joined(separator: ","))]}"#
+    let reading = try JSONDecoder().decode(TaskReading.self, from: Data(json.utf8))
+    #expect(reading.note == .init(words: "Testing", at: 5000))
+  }
   @Test func `is not taken back by an older read that comes late`() async throws {
     let line = "GET /v1/history?after=0"
     let first = [added(1, "app-1", "One"), ended(2, "app-1")]

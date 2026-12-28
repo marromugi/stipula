@@ -4,6 +4,8 @@ import SwiftUI
 struct AgentsView: View {
   let desk: Desk
   @State private var opened: Connection?
+  /// Whose access the person ended on the sheet that is closing.
+  @State private var ending: Connection?
   @Environment(Account.self) private var account
 
   var body: some View {
@@ -47,7 +49,14 @@ struct AgentsView: View {
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif
-    .sheet(item: $opened) { AgentSheet(connection: $0, desk: desk) }
+    // Only once the sheet is gone can the screen under it tell what went wrong.
+    .sheet(item: $opened) {
+      guard let connection = ending else { return }
+      ending = nil
+      Task { await desk.end(connection) }
+    } content: { connection in
+      AgentSheet(connection: connection, desk: desk) { ending = connection }
+    }
     .refreshable { await desk.refresh() }
   }
 
@@ -64,6 +73,7 @@ extension Connection: Identifiable {}
 private struct AgentSheet: View {
   let connection: Connection
   let desk: Desk
+  let end: () -> Void
   @State private var isEnding = false
   @Environment(\.dismiss) private var dismiss
 
@@ -91,9 +101,8 @@ private struct AgentSheet: View {
             titleVisibility: .visible
           ) {
             Button(words("End access"), role: .destructive) {
-              // What went wrong is told on the screen under the sheet.
+              end()
               dismiss()
-              Task { await desk.end(connection) }
             }
           } message: {
             Text(words("It has to ask you again to come back."))
