@@ -1,47 +1,50 @@
 import Stipula
 import SwiftUI
 
-/// The first screen: what waits for the person, and under it what is being worked on.
+/// The first screen: what is being worked on, what waits for the person, and what is proposed.
 struct WaitingView: View {
-  let desk: Desk
+  private enum Part { case started, asked, proposed }
 
-  private var started: [OpenTask] { desk.tasks.filter { Standing(of: $0) == .started } }
+  let desk: Desk
+  @State private var part = Part.started
+
+  private func tasks(_ standing: Standing) -> [OpenTask] {
+    desk.tasks.filter { Standing(of: $0) == standing }
+  }
 
   var body: some View {
-    Cards(desk: desk) {
-      if desk.waiting > 0 {
-        HStack(spacing: 8) {
-          Dot(meaning: .waiting)
-          Text(verbatim: "\(words("Waiting for you")) \(desk.waiting)")
-        }
-        .font(.subheadline.weight(.semibold))
-        .padding(.leading, 8).frame(minHeight: 44)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-      }
+    let started = tasks(.started)
+    let proposed = tasks(.proposed)
+    Cards(tone: tone) {
+      Tabs(
+        items: [
+          .init(
+            part: .started, title: words("Being worked on"), paint: .working, count: started.count),
+          .init(
+            part: .asked, title: words("Waiting for you"), paint: .waiting, count: desk.waiting),
+          .init(part: .proposed, title: words("Proposed"), paint: .proposed, count: proposed.count),
+        ], open: $part)
       if desk.isRead { UnreadLabel(desk: desk) }
-      // First, as they are gone after some minutes.
-      ForEach(desk.asking, id: \.id) { AskingCard(asking: $0, desk: desk) }
-      ForEach(desk.questions, id: \.id) { question in
-        if question.id == desk.questions.first?.id {
-          FirstQuestion(question: question, desk: desk)
+      switch part {
+      case .started:
+        if started.isEmpty {
+          nothing(words("Nothing is being worked on"))
         } else {
-          NavigationLink(value: Screen.task(question.task)) {
-            QuestionRow(question: question, desk: desk)
+          Rows(items: started, id: \.task.id) { open in
+            StartedRow(open: open, desk: desk) {
+              ProjectMark(desk.project(of: open.task.id))
+            }
           }
-          .buttonStyle(.plain)
         }
-      }
-      if desk.waiting == 0 {
-        NothingView(
-          desk: desk, title: words("Nothing waits for you"),
-          advice: words("Questions from your agents show up here.")
-        )
-        .frame(maxWidth: .infinity, minHeight: started.isEmpty ? 420 : 200)
-      }
-      if !started.isEmpty {
-        Heading(title: Standing.started.title, count: started.count)
-        ForEach(started, id: \.task.id) { StartedRow(open: $0, desk: desk) }
+      case .asked: asked
+      case .proposed:
+        if proposed.isEmpty {
+          nothing(words("Nothing is proposed"))
+        } else {
+          Rows(items: proposed, id: \.task.id) { open in
+            ProposedRow(open: open, desk: desk) { ProjectMark(desk.project(of: open.task.id)) }
+          }
+        }
       }
     }
     .placesBar(desk)
@@ -52,6 +55,43 @@ struct WaitingView: View {
     #endif
     .refreshable { await desk.refresh() }
   }
+
+  private var tone: Tone {
+    switch part {
+    case .started: .working
+    case .asked: .waiting
+    case .proposed: .proposed
+    }
+  }
+
+  private func nothing(_ title: String, _ advice: String? = nil) -> some View {
+    NothingView(desk: desk, title: title, advice: advice)
+      .frame(maxWidth: .infinity, minHeight: 420)
+  }
+
+  @ViewBuilder private var asked: some View {
+    // First, as they are gone after some minutes.
+    ForEach(desk.asking, id: \.id) { AskingCard(asking: $0, desk: desk) }
+    if let first = desk.questions.first {
+      // What was typed or pressed for one question must not go to the next.
+      FirstQuestion(question: first, desk: desk).id(first.id)
+    }
+    let others = Array(desk.questions.dropFirst())
+    if !others.isEmpty {
+      Rows(items: others, id: \.id) { question in
+        NavigationLink(value: Screen.task(question.task)) {
+          Row(title: question.words, caption: desk.title(of: question.task), end: .chevron) {
+            ProjectMark(desk.project(of: question.task))
+          }
+        }
+        .buttonStyle(.plain)
+      }
+    }
+    if desk.waiting == 0 {
+      nothing(
+        words("Nothing waits for you"), words("Questions from your agents show up here."))
+    }
+  }
 }
 
 /// The question that has waited longest, to be answered at once.
@@ -60,16 +100,10 @@ private struct FirstQuestion: View {
   let desk: Desk
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
+    VStack(alignment: .leading, spacing: 16) {
       NavigationLink(value: Screen.task(question.task)) {
-        VStack(alignment: .leading, spacing: 6) {
-          HStack {
-            Text(desk.origin(of: question.task)).lineLimit(1)
-            Spacer()
-            Image(systemName: "chevron.right").fontWeight(.semibold).foregroundStyle(.primary)
-              .accessibilityHidden(true)
-          }
-          .font(.caption).foregroundStyle(Quiet())
+        HStack(alignment: .top, spacing: 14) {
+          ProjectMark(desk.project(of: question.task))
           QuestionWords(question: question)
         }
         .contentShape(.rect)
@@ -77,85 +111,9 @@ private struct FirstQuestion: View {
       .buttonStyle(.plain)
       AnswerView(question: question, desk: desk, takesWords: question.options.isEmpty)
     }
-    .padding(20)
-    .card(34)
+    .padding(18)
+    .card()
   }
-}
-
-private struct QuestionRow: View {
-  let question: Question
-  let desk: Desk
-
-  var body: some View {
-    RowLabel(caption: desk.origin(of: question.task), title: question.words)
-      .card(isPressed: true)
-  }
-}
-
-/// A line of a card that opens something.
-struct RowLabel: View {
-  var caption: String?
-  let title: String
-
-  var body: some View {
-    HStack(spacing: 10) {
-      VStack(alignment: .leading, spacing: 3) {
-        if let caption { Text(caption).font(.caption).foregroundStyle(Quiet()).lineLimit(1) }
-        Text(title).font(.subheadline.weight(.semibold)).lineLimit(2)
-      }
-      Spacer(minLength: 0)
-      Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
-        .accessibilityHidden(true)
-    }
-    .multilineTextAlignment(.leading)
-    .padding(.horizontal, 20).padding(.vertical, 14)
-    .frame(minHeight: 48)
-    .contentShape(.rect)
-  }
-}
-
-/// A task that is being worked on, with what its session does now.
-struct StartedRow: View {
-  let open: OpenTask
-  let desk: Desk
-
-  var body: some View {
-    NavigationLink(value: Screen.task(open.task.id)) {
-      HStack(spacing: 14) {
-        if let holder = open.holder {
-          Icon(Glyph(place: holder.place), size: 19).keepsInShape()
-            .foregroundStyle(Meaning.working)
-            .frame(width: 38, height: 38)
-            .background(.primary.opacity(0.1), in: .circle)
-        }
-        VStack(alignment: .leading, spacing: 2) {
-          Text(open.task.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-            .multilineTextAlignment(.leading)
-          HStack(spacing: 0) {
-            if let doing { Text(doing) }
-            // A long note is cut, and never the time after it.
-            if let seen { Text(verbatim: doing == nil ? seen : " · \(seen)").layoutPriority(1) }
-          }
-          .font(.caption).foregroundStyle(Quiet()).lineLimit(1)
-        }
-        Spacer(minLength: 0)
-      }
-      .padding(.leading, 12).padding(.trailing, 18).padding(.vertical, 11)
-      .contentShape(.rect)
-      .card(isPressed: true)
-    }
-    .buttonStyle(.plain)
-  }
-
-  private var seen: String? { open.holder.map { Date(milliseconds: $0.lastSeen).ago } }
-  private var doing: String? {
-    // An old note may be of a session that has left since.
-    desk.unreadPast == nil ? desk.past.notes[open.task.id]?.words.firstLine : nil
-  }
-}
-
-extension String {
-  var firstLine: String { split(separator: "\n").first.map(String.init) ?? self }
 }
 
 private struct AskingCard: View {
@@ -165,20 +123,20 @@ private struct AskingCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text(words("An agent wants to connect")).font(.caption).foregroundStyle(Quiet())
+      Text(words("An agent wants to connect")).letters(.caption).foregroundStyle(Quiet())
       HStack(spacing: 14) {
         // Nothing is fetched from an agent, its image included, before it is allowed.
         AgentFace(domain: nil)
         VStack(alignment: .leading, spacing: 2) {
-          Text(asking.name).font(.callout.weight(.semibold))
+          Text(asking.name).letters(.question)
           AgentOrigin(domain: asking.domain, host: asking.host)
         }
       }
       Text(asking.code)
-        .font(.system(size: 40, weight: .semibold)).monospacedDigit().fixedSize()
+        .font(.system(size: 40)).monospacedDigit().fixedSize()
         .accessibilityLabel(asking.code.map(String.init).joined(separator: " "))
       Text(words("Allow it only if the page you opened shows this number."))
-        .font(.footnote).foregroundStyle(Quiet())
+        .letters(.label).foregroundStyle(Quiet())
         .fixedSize(horizontal: false, vertical: true)
       HStack(spacing: 8) {
         Button(words("Refuse")) { Task { await desk.refuse(asking) } }
@@ -196,7 +154,7 @@ private struct AskingCard: View {
       .disabled(desk.busy.contains(.asking(asking.id)))
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(20)
-    .card(34)
+    .padding(18)
+    .card()
   }
 }

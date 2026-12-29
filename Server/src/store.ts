@@ -1,7 +1,12 @@
 import { DurableObject } from "cloudflare:workers";
 import { MIGRATIONS } from "./schema";
 
-export type Project = { id: string; name: string };
+export type ProjectLook = {
+  icon: string;
+  color: "red" | "orange" | "yellow" | "green" | "cyan" | "blue" | "purple" | "pink";
+};
+export type Project = { id: string; name: string; look?: ProjectLook };
+export type Kind = "add" | "fix" | "polish" | "study";
 export type TaskState = "proposed" | "ready" | "done" | "dropped";
 export type Task = {
   id: string;
@@ -11,6 +16,7 @@ export type Task = {
   words: string;
   version: number;
   state: TaskState;
+  kind: Kind | null;
 };
 /** An agent that asks to be let in. Only `domain` is checked: the name is what it says of itself. */
 export type Asking = {
@@ -33,6 +39,7 @@ type TaskInput = {
   words: string;
   /** Tasks that have to end first. */
   waitsFor?: string[];
+  kind?: Kind;
 };
 export type Session = { id: string; place: string; url?: string };
 export type Holder = {
@@ -179,6 +186,16 @@ export class TaskStore extends DurableObject {
       this.record(DEVELOPER, null, { kind: "projectAdded", detail: { id, name } });
       return { ok: true };
     });
+  }
+  /** Only how it looks, so the history does not say it. */
+  setLook(id: string, { icon, color }: ProjectLook): Yes | No<"notFound"> {
+    const set = this.all(
+      "UPDATE projects SET icon = ?, color = ? WHERE id = ? RETURNING id",
+      icon,
+      color,
+      id,
+    );
+    return set.length > 0 ? { ok: true } : no("notFound");
   }
   addTask(input: TaskInput) {
     return this.write(() => this.newTask(DEVELOPER, "ready", input));
@@ -547,7 +564,16 @@ export class TaskStore extends DurableObject {
   // What both read.
 
   listProjects(): Project[] {
-    return this.all<Project>("SELECT id, name FROM projects ORDER BY rowid");
+    type Row = {
+      id: string;
+      name: string;
+      icon: string | null;
+      color: ProjectLook["color"] | null;
+    };
+    return this.all<Row>("SELECT id, name, icon, color FROM projects ORDER BY rowid").map(
+      ({ icon, color, ...project }) =>
+        icon === null || color === null ? project : { ...project, look: { icon, color } },
+    );
   }
   /** `isStartable` is worked out each time and never kept, so that it can't be out of date. */
   listTasks(
@@ -588,7 +614,7 @@ export class TaskStore extends DurableObject {
       "decision IS NULL AND (SELECT state FROM tasks WHERE id = task) IN ('proposed', 'ready')",
     );
   }
-  /** Everything that was done to the projects and their tasks. */
+  /** Everything that was done to the projects and their tasks, but for how a project looks. */
   history(after = 0, most = 1000): Event[] {
     return this.eventsWhere(
       "seq IN (SELECT seq FROM events WHERE seq > ? ORDER BY seq LIMIT ?)",
@@ -785,7 +811,7 @@ export class TaskStore extends DurableObject {
   private newTask(
     writer: string,
     state: "proposed" | "ready",
-    { project, parent, title, words, waitsFor = [] }: TaskInput,
+    { project, parent, title, words, waitsFor = [], kind }: TaskInput,
     quote?: string,
   ): Yes<{ task: string; state: TaskState }> | No<"noSuchProject" | "noSuchParent" | "noSuchTask"> {
     if (waitsFor.some((other) => (this.task(other)?.state ?? "dropped") === "dropped"))
@@ -798,13 +824,14 @@ export class TaskStore extends DurableObject {
     if (!numbered) return no("noSuchProject");
     const id = `${project}-${numbered.lastNumber}`;
     this.sql.exec(
-      "INSERT INTO tasks (id, project, parent, title, words, state) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO tasks (id, project, parent, title, words, state, kind) VALUES (?, ?, ?, ?, ?, ?, ?)",
       id,
       project,
       parent ?? null,
       title,
       words,
       state,
+      kind ?? null,
     );
     this.record(writer, id, { kind: "taskAdded", detail: { parent, title, words, state, quote } });
     // One that is done already holds nothing up.

@@ -4,7 +4,7 @@ import SwiftUI
 /// repository: scripts/testflight adds them to the app. Without them the system's take their place.
 enum Glyph: String, CaseIterable {
   case home, projects, done, search, agent, mac, cloud, branch, words, decision, history
-  case question, note, change, add, recommended
+  case add, change, polish, recommended
 
   fileprivate var systemName: String {
     switch self {
@@ -19,10 +19,9 @@ enum Glyph: String, CaseIterable {
     case .words: "doc.text.fill"
     case .decision: "pin.fill"
     case .history: "clock.arrow.circlepath"
-    case .question: "bubble.left.fill"
-    case .note: "note.text"
-    case .change: "pencil"
     case .add: "plus"
+    case .change: "pencil"
+    case .polish: "drop.fill"
     case .recommended: "star.fill"
     }
   }
@@ -32,15 +31,20 @@ enum Glyph: String, CaseIterable {
     let place = place.lowercased()
     self = place.contains("mac") ? .mac : place.contains("cloud") ? .cloud : .agent
   }
+}
 
+/// The drawn images, each looked for once.
+@MainActor private enum Drawn {
   #if canImport(UIKit)
-    private static let drawn = Dictionary(
-      uniqueKeysWithValues: allCases.compactMap { glyph in
-        UIImage(named: "glyph-\(glyph.rawValue)", in: .main, with: nil).map { (glyph, $0) }
-      })
-    fileprivate var drawn: Image? { Self.drawn[self].map(Image.init(uiImage:)) }
+    private static var found: [String: UIImage?] = [:]
+
+    static func image(_ name: String) -> Image? {
+      let image = found[name] ?? UIImage(named: name, in: .main, with: nil)
+      found[name] = .some(image)
+      return image.map(Image.init(uiImage:))
+    }
   #else
-    fileprivate var drawn: Image? { nil }
+    static func image(_ name: String) -> Image? { nil }
   #endif
 }
 
@@ -51,20 +55,28 @@ extension View {
 
 /// Only for the look: what it stands for is said by the words beside it or by its button.
 struct Icon: View {
-  private let glyph: Glyph
+  private let name: String
+  private let systemName: String
   @ScaledMetric private var size: CGFloat
 
   init(_ glyph: Glyph, size: CGFloat = 20) {
-    self.glyph = glyph
+    self.init("glyph-\(glyph.rawValue)", or: glyph.systemName, size)
+  }
+  init(_ mark: Mark, size: CGFloat) {
+    self.init("mark-\(mark.id)", or: mark.systemName, size)
+  }
+  private init(_ name: String, or systemName: String, _ size: CGFloat) {
+    self.name = name
+    self.systemName = systemName
     _size = ScaledMetric(wrappedValue: size, relativeTo: .subheadline)
   }
 
   var body: some View {
     Group {
-      if let drawn = glyph.drawn {
+      if let drawn = Drawn.image(name) {
         drawn.renderingMode(.template).resizable()
       } else {
-        Image(systemName: glyph.systemName).resizable()
+        Image(systemName: systemName).resizable()
       }
     }
     .scaledToFit()

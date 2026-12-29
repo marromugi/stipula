@@ -26,10 +26,10 @@ static float cloud(float2 p) {
   return sum / 0.9375;
 }
 
-/// Mist that folds into itself, with film grain. `heat` lights its upper right corner in `signal`.
+/// Mist that folds into itself, with film grain. `heat` lights its upper right in `tone`.
 [[ stitchable ]] half4 mist(
   float2 position, half4 paper, float2 size, float seconds, float strength, float heat,
-  half4 ink, half4 signal
+  half4 ink, half4 tone
 ) {
   float2 p = position / size.x;
   float t = seconds * 0.1;
@@ -41,13 +41,13 @@ static float cloud(float2 p) {
     cloud(p * 1.1 + 2.6 * q + float2(8.3 - t * 0.4, 2.8)));
   float density = saturate(
     smoothstep(0.36, 0.74, cloud(p + 2.4 * r)) * 0.85 + smoothstep(0.5, 0.8, r.x) * 0.25);
-  float corner = 1 - smoothstep(0.1, 0.95, distance(p, float2(0.95, 0.12)));
-  float glow = saturate(smoothstep(0.5, 0.72, r.y) * corner * 1.1);
+  float corner = 1 - smoothstep(0.1, 0.95, 0.72 * distance(p, float2(0.8, 0.1)));
+  float glow = saturate(mix(0.35, 1.0, smoothstep(0.5, 0.72, r.y)) * corner * 1.1);
 
   float2 speck = floor(position / 0.75) + fmod(floor(seconds * 12), 64) * float2(17.3, 9.1);
   float grain = fract(sin(dot(speck, float2(12.9898, 78.233))) * 43758.5453) - 0.5;
   float seen = smoothstep(0, 0.35, density + glow * step(0.001, heat));
   float grey = saturate(density * strength + grain * (0.035 + 0.32 * seen * strength));
   float lit = saturate(glow * heat + grain * 0.22 * glow * heat * 2);
-  return half4(mix(mix(paper.rgb, ink.rgb, half(grey)), signal.rgb, half(lit)), 1);
+  return half4(mix(mix(paper.rgb, ink.rgb, half(grey)), tone.rgb, half(lit)), 1);
 }

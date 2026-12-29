@@ -198,8 +198,13 @@ it("tells the developer's words from the session's own", async () => {
   expect(await propose({})).toMatchObject({ task: "app-2", state: "proposed" });
   expect(await propose({ quote: "do it" })).toMatchObject({ state: "ready" });
   expect(await propose({ parent: "app-1" })).toMatchObject({ state: "ready" });
+  for (const [index, kind] of ["add", "fix", "polish", "study"].entries()) {
+    await propose({ kind });
+    expect((await store.readTask(`app-${index + 5}`))?.task).toMatchObject({ kind });
+  }
+  expect((await store.readTask("app-2"))?.task).toMatchObject({ kind: null });
   const { project: _, ...words } = found;
-  expect((await store.history()).slice(-3)).toMatchObject([
+  expect((await store.history()).slice(-7, -4)).toMatchObject([
     { writer: "session:first", detail: { ...words, state: "proposed" } },
     { writer: "session:first", detail: { ...words, quote: "do it" } },
     { writer: "session:first", detail: { ...words, parent: "app-1" } },
@@ -218,6 +223,13 @@ it("takes nothing that is empty, out of range or half said, and writes nothing t
       title: "T",
       words: "W",
       quote: " ",
+    }),
+    refusal("propose_task", {
+      session: "first",
+      project: "app",
+      title: "T",
+      words: "W",
+      kind: "other",
     }),
     refusal("record_decision", { ...made, quote: "" }),
     refusal("record_decision", { ...made, settles: { decision: 1, question: 1 } }),

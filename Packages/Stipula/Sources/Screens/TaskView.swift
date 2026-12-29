@@ -9,8 +9,6 @@ struct TaskView: View {
   @State private var part: TaskPart?
   /// How high the words of the task are when all of them show.
   @State private var height: CGFloat = 0
-  /// The last event that was here when the task was looked at before. Nothing until it is read.
-  @State private var seen: Int?
 
   init(task: OpenedTask, desk: Desk) {
     _task = State(initialValue: task)
@@ -18,24 +16,33 @@ struct TaskView: View {
   }
 
   var body: some View {
-    Cards(desk: desk) {
+    Cards(tone: status?.tone ?? .none) {
       if let reading = task.reading {
         if task.isUnread {
           Label(words("Couldn’t read this task"), systemImage: "exclamationmark.triangle")
-            .font(.footnote).foregroundStyle(Quiet())
+            .letters(.label).foregroundStyle(Quiet())
         }
-        name(of: reading)
-        if questions.isEmpty { work(on: reading) }
+        if questions.isEmpty {
+          name(of: reading).padding(.horizontal, 8)
+          work(on: reading)
+        }
         ForEach(questions, id: \.id) { question in
           VStack(alignment: .leading, spacing: 16) {
             QuestionWords(question: question).textSelection(.enabled)
             AnswerView(question: question, desk: desk)
           }
-          .padding(20)
-          .card(34)
+          .padding(18)
+          .card()
         }
-        if !questions.isEmpty { sessionLink(of: reading.holder, isMain: false) }
-        news(of: reading)
+        if !questions.isEmpty {
+          VStack(alignment: .leading, spacing: 14) {
+            name(of: reading)
+            sessionLink(of: reading.holder, isMain: false)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(18)
+          .card()
+        }
       }
     }
     .overlay {
@@ -49,24 +56,20 @@ struct TaskView: View {
     }
     .scrollDismissesKeyboard(.interactively)
     .safeAreaBar(edge: .bottom) { if task.reading != nil { PartsBar(open: $part) } }
-    .navigationTitle(status?.title ?? desk.title(of: task.id) ?? task.id)
     #if os(iOS)
-      .navigationBarTitleDisplayMode(.inline)
       .toolbarVisibility(.hidden, for: .tabBar)
     #endif
-    .toolbar {
-      ToolbarItem(placement: .principal) {
-        if let status {
-          HStack(spacing: 8) {
-            Dot(meaning: status.meaning)
-            Text(status.title)
-          }
-          .font(.subheadline.weight(.semibold))
-          .padding(.horizontal, 16).frame(minHeight: 40)
-          .glassEffect(.regular, in: .capsule)
-          .accessibilityElement(children: .combine)
+    .titled(status?.title ?? desk.title(of: task.id) ?? task.id) {
+      if let status {
+        HStack(spacing: 8) {
+          Dot(meaning: status.meaning)
+          Text(status.title)
         }
+        .letters(.row)
+        .accessibilityElement(children: .combine)
       }
+    }
+    .toolbar {
       if let state = task.reading?.task.state, state == .proposed || state == .ready {
         ToolbarItem(placement: .primaryAction) {
           Menu(words("More"), systemImage: "ellipsis") {
@@ -84,11 +87,12 @@ struct TaskView: View {
       }
     }
     .sheet(item: $part) { part in
-      if let reading = task.reading { PartSheet(reading: reading, desk: desk, part: part) }
+      if let reading = task.reading {
+        PartSheet(reading: reading, desk: desk, part: part).liesOnTop()
+      }
     }
     .whileLookedAt {
       await task.refresh()
-      look()
       return !task.isUnread
     }
     .refreshable { await task.refresh() }
@@ -99,38 +103,29 @@ struct TaskView: View {
     task.reading.map { Status(of: $0, isAsked: !questions.isEmpty) }
   }
 
-  /// Keeps what was here before, and marks what is here now as seen.
-  private func look() {
-    guard let last = task.reading?.history.last?.seq else { return }
-    let key = "seen.\(task.id)"
-    if seen == nil { seen = UserDefaults.standard.integer(forKey: key) }
-    UserDefaults.standard.set(last, forKey: key)
-  }
-
   private func name(of reading: TaskReading) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text(reading.task.title).font(.headline).lineSpacing(4)
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityAddTraits(.isHeader)
-      HStack(spacing: 14) {
-        if let project = desk.project(of: reading.task.id) {
-          HStack(spacing: 5) {
-            Icon(.projects, size: 13)
-            Text(project.name)
+    let project = desk.project(of: reading.task.id)
+    return HStack(alignment: .top, spacing: 14) {
+      ProjectMark(project).accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 6) {
+        Text(reading.task.title).letters(.title).lineSpacing(3)
+          .fixedSize(horizontal: false, vertical: true)
+          .accessibilityAddTraits(.isHeader)
+        HStack(spacing: 14) {
+          if let project { Text(project.name) }
+          if let branch = reading.holder?.branch {
+            HStack(spacing: 5) {
+              Icon(.branch, size: 13)
+              Text(branch).lineLimit(1)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(words("Branch")).accessibilityValue(branch)
           }
         }
-        if let branch = reading.holder?.branch {
-          HStack(spacing: 5) {
-            Icon(.branch, size: 13)
-            Text(branch).lineLimit(1)
-          }
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel(words("Branch")).accessibilityValue(branch)
-        }
+        .letters(.caption).foregroundStyle(Quiet())
       }
-      .font(.caption).foregroundStyle(Quiet())
+      .padding(.top, 3)
     }
-    .padding(.horizontal, 8)
   }
 
   /// What matters while nothing is asked: what is done now, or what it is about.
@@ -139,20 +134,21 @@ struct TaskView: View {
     VStack(alignment: .leading, spacing: 14) {
       if let holder = reading.holder {
         let note = reading.note
-        VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
           Text(
-            verbatim:
-              "\(words("Doing now")) · \(Date(milliseconds: note?.at ?? holder.lastSeen).ago)"
+            note.map { Block.firstLine(of: $0.words) ?? $0.words }
+              ?? words("It has not said yet what it does.")
           )
-          .font(.caption).foregroundStyle(Quiet())
-          Text(note?.words ?? words("It has not said yet what it does.")).font(
-            .callout.weight(.semibold)
-          )
-          .lineSpacing(4).lineLimit(6)
+          .lineLimit(2)
+          Spacer(minLength: 0)
+          Text(Date(milliseconds: note?.at ?? holder.lastSeen).ago).fixedSize()
+            .foregroundStyle(Quiet())
         }
+        .letters(.label)
+        .accessibilityElement(children: .combine)
         sessionLink(of: holder, isMain: true)
       } else {
-        MarkdownText(text: reading.task.words).font(.subheadline).lineSpacing(4)
+        MarkdownText(text: reading.task.words).letters(.row).lineSpacing(4)
           .textSelection(.enabled)
           .onGeometryChange(for: CGFloat.self) {
             $0.size.height
@@ -178,8 +174,8 @@ struct TaskView: View {
       ForEach(reading.waits, id: \.id) { WaitLabel(wait: $0, desk: desk) }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(20)
-    .card(34)
+    .padding(18)
+    .card()
   }
 
   @ViewBuilder private func sessionLink(of holder: Holder?, isMain: Bool) -> some View {
@@ -192,25 +188,6 @@ struct TaskView: View {
       }
       .buttonStyle(WideButtonStyle(isMain: isMain))
       .accessibilityValue(holder.place)
-    }
-  }
-
-  @ViewBuilder private func news(of reading: TaskReading) -> some View {
-    let all = reading.news(after: seen ?? 0)
-    let news = all.prefix(5)
-    if let seen, !news.isEmpty {
-      Heading(title: seen == 0 ? words("Lately") : words("Since you last looked"))
-      VStack(alignment: .leading, spacing: 16) {
-        ForEach(news, id: \.seq) { event in
-          EventRow(event: event, time: Date(milliseconds: event.at).ago)
-        }
-        if all.count > news.count {
-          Button(words("History")) { part = .history }.buttonStyle(WideButtonStyle())
-        }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(20)
-      .card(34)
     }
   }
 }
@@ -245,12 +222,22 @@ private enum Status {
     case .dropped: words("Dropped")
     }
   }
-  var meaning: Meaning? {
+  var meaning: Paint? {
     switch self {
     case .asked: .waiting
     case .started: .working
+    case .proposed: .proposed
     case .done: .finished
-    case .proposed, .startable, .waiting, .dropped: nil
+    case .startable, .waiting, .dropped: nil
+    }
+  }
+  var tone: Tone {
+    switch self {
+    case .asked: .waiting
+    case .started: .working
+    case .proposed: .proposed
+    case .done: .finished
+    case .startable, .waiting, .dropped: .none
     }
   }
 }
@@ -270,7 +257,7 @@ enum TaskPart: CaseIterable, Identifiable {
   @ViewBuilder var icon: some View {
     switch self {
     case .words: Icon(.words)
-    case .decisions: Icon(.decision).foregroundStyle(Meaning.decided)
+    case .decisions: Icon(.decision).foregroundStyle(Paint.decided)
     case .history: Icon(.history)
     }
   }
@@ -295,7 +282,7 @@ private struct PartsBar: View {
         .buttonStyle(.plain)
       }
     }
-    .font(.footnote.weight(.semibold))
+    .letters(.label)
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     .padding(4)
     .glassEffect(.regular.interactive(), in: .capsule)
@@ -320,7 +307,7 @@ private struct PartSheet: View {
         switch part {
         case .words:
           VStack(alignment: .leading, spacing: 14) {
-            MarkdownText(text: reading.task.words).font(.subheadline).lineSpacing(4)
+            MarkdownText(text: reading.task.words).letters(.row).lineSpacing(4)
               .textSelection(.enabled)
             ForEach(reading.waits, id: \.id) { WaitLabel(wait: $0, desk: desk) }
           }
@@ -357,7 +344,7 @@ private struct PartSheet: View {
         .accessibilityAddTraits(part == self.part ? .isSelected : [])
       }
     }
-    .font(.footnote.weight(.semibold))
+    .letters(.label)
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     .padding(4)
     .glassEffect(.regular, in: .capsule)
@@ -377,12 +364,12 @@ private struct DecisionList: View {
       ForEach(Array(decisions.enumerated()), id: \.element.id) { index, decision in
         if index > 0 { Divider() }
         HStack(alignment: .firstTextBaseline, spacing: 16) {
-          Text(verbatim: "\(index + 1)").font(.title3.weight(.semibold)).monospacedDigit()
+          Text(verbatim: "\(index + 1)").letters(.title).monospacedDigit()
             .frame(minWidth: 24, alignment: .leading)
             .accessibilityHidden(true)
           VStack(alignment: .leading, spacing: 4) {
-            Text(decision.what).font(.subheadline.weight(.semibold))
-            Text(decision.why).font(.footnote).foregroundStyle(Quiet())
+            Text(decision.what).letters(.row)
+            Text(decision.why).letters(.label).foregroundStyle(Quiet())
           }
           .textSelection(.enabled)
         }
@@ -398,26 +385,16 @@ private struct WaitLabel: View {
   var body: some View {
     Label {
       VStack(alignment: .leading, spacing: 2) {
-        if let title { Text(title) }
-        Text(wait.why)
+        if let title = desk.title(of: wait) { Text(title) }
+        if !wait.why.isEmpty { Text(wait.why) }
       }
     } icon: {
       Image(systemName: image)
     }
-    .font(.caption)
+    .letters(.caption)
     .foregroundStyle(Quiet())
   }
 
-  /// Its title, or its id until that is read.
-  private func name(of task: String) -> String { desk.title(of: task) ?? task }
-  private var title: String? {
-    if wait.isBroken { return words("“\(name(of: wait.onTask ?? ""))” was dropped") }
-    if let task = wait.onTask { return words("Waits for “\(name(of: task))”") }
-    return wait.until.map {
-      words(
-        "Waits until \(Date(milliseconds: $0).formatted(date: .abbreviated, time: .shortened))")
-    }
-  }
   private var image: String {
     if wait.isBroken { return "exclamationmark.triangle" }
     return wait.onTask == nil ? "calendar" : "hourglass"

@@ -1,67 +1,43 @@
 import Stipula
 import SwiftUI
 
-/// All that happened, on one line from the last thing to the first.
+/// All that happened, from the last thing to the first.
 struct HistoryList: View {
   let events: [Event]
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       ForEach(events, id: \.seq) { event in
-        EventRow(event: event, time: Date(milliseconds: event.at).stamp)
-          .padding(.bottom, 20)
-          .background(alignment: .topLeading) {
-            if event.seq != events.last?.seq {
-              Rectangle().fill(.primary.opacity(0.2)).frame(width: 1)
-                .padding(.top, 38).padding(.bottom, 4).padding(.leading, 16)
-            }
-          }
+        if event.seq != events.first?.seq { Divider().padding(.leading, 22) }
+        EventRow(event: event)
       }
     }
   }
 }
 
-/// What was said or done, and under it what kind of thing that is.
-struct EventRow: View {
+/// What was said or done, and under it what kind of thing that is, and when.
+private struct EventRow: View {
   let event: Event
-  let time: String
 
   var body: some View {
-    HStack(alignment: .top, spacing: 14) {
-      Icon(event.glyph, size: 17).keepsInShape()
-        .foregroundStyle(event.meaning.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary))
-        .frame(width: 33, height: 33)
-        .background(
-          event.meaning.map { AnyShapeStyle($0.opacity(0.18)) }
-            ?? AnyShapeStyle(.primary.opacity(0.1)), in: .circle)
-      VStack(alignment: .leading, spacing: 1) {
-        Text(event.detail ?? event.title).font(.subheadline.weight(.semibold))
+    let time = Date(milliseconds: event.at).stamp
+    HStack(alignment: .firstTextBaseline, spacing: 14) {
+      Circle().fill(event.paint.map(AnyShapeStyle.init) ?? AnyShapeStyle(Quiet()))
+        .frame(width: 8, height: 8)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(event.detail ?? event.title).letters(.row)
         Text(verbatim: event.detail == nil ? time : "\(event.title) · \(time)")
-          .font(.caption).foregroundStyle(Quiet())
+          .letters(.caption).foregroundStyle(Quiet())
       }
       .fixedSize(horizontal: false, vertical: true)
     }
+    .padding(.vertical, 12)
     .accessibilityElement(children: .combine)
   }
 }
 
 extension Event {
-  var glyph: Glyph {
-    switch self {
-    case .projectAdded: .projects
-    case .taskAdded, .waitAdded: .add
-    case .taskEdited: .change
-    case .stateChanged(let event): event.detail.after == .done ? .done : .change
-    case .claimed(let event): event.detail.branch == nil ? .agent : .branch
-    case .moved, .overlapped: .branch
-    case .targetEnded, .waitRemoved: .change
-    case .claimEnded: .agent
-    case .noted: .note
-    case .asked: .question
-    case .decided: .decision
-    }
-  }
-  var meaning: Meaning? {
+  fileprivate var paint: Paint? {
     switch self {
     case .asked: .waiting
     case .decided: .decided

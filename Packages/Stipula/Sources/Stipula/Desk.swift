@@ -19,7 +19,7 @@ package final class Desk {
   package private(set) var unreadPast: Trouble?
   /// Why something the person did didn't happen, until they have seen it.
   package private(set) var trouble: Trouble?
-  /// The same for what is being added, told on the sheet it is typed in.
+  /// The same for what is sent from a sheet, told on that sheet.
   package private(set) var unadded: Trouble?
   /// What is under way, so that it isn't asked twice.
   package private(set) var busy: Set<Matter> = []
@@ -126,6 +126,11 @@ package final class Desk {
       try await server.answer(question, words)
       // It is answered, whether or not the read after this works. Older reads don't know that.
       questions.removeAll { $0.id == question.id }
+      if !questions.contains(where: { $0.task == question.task }),
+        let asked = tasks.firstIndex(where: { $0.task.id == question.task })
+      {
+        tasks[asked].isAsked = false
+      }
       shownRead = lastRead
     }
   }
@@ -135,8 +140,11 @@ package final class Desk {
   package func drop(_ task: String) async {
     await act(.task(task)) { () throws(Trouble) in try await server.drop(task) }
   }
-  package func add(_ project: Project) async -> Bool {
+  package func add(_ project: ProjectInput) async -> Bool {
     await act(.adding) { () throws(Trouble) in try await server.add(project) }
+  }
+  package func set(_ look: ProjectLook, of project: String) async -> Bool {
+    await act(.adding) { () throws(Trouble) in try await server.set(look, of: project) }
   }
   package func addTask(to project: String, title: String, words: String) async -> Bool {
     await act(.adding) { () throws(Trouble) in

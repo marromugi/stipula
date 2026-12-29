@@ -15,8 +15,9 @@ import {
   NotYours,
   OpenTasks,
   Problem,
-  Project,
   ProjectId,
+  ProjectInput,
+  ProjectLook,
   Projects,
   QuestionId,
   Questions,
@@ -169,13 +170,27 @@ export function appFor(
       path: "/v1/projects",
       operationId: "addProject",
       security,
-      request: body(Project),
+      request: body(ProjectInput),
       responses: { 204: done, ...always, ...conflict("`taken`: another project has this id") },
     }),
     async (c) => {
       const { id, name } = c.req.valid("json");
       const added = await store.addProject(id, name);
       return added.ok ? c.body(null, 204) : c.json(problem(added.why), 409);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/v1/projects/{project}/look",
+      operationId: "setProjectLook",
+      security,
+      request: { params: z.object({ project: ProjectId }), ...body(ProjectLook) },
+      responses: { 204: done, ...always, ...notFound },
+    }),
+    async (c) => {
+      const set = await store.setLook(c.req.valid("param").project, c.req.valid("json"));
+      return set.ok ? c.body(null, 204) : c.json(problem(set.why), 404);
     },
   );
   app.openapi(

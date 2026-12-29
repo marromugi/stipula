@@ -157,6 +157,13 @@ struct BlockTests {
     #expect(paragraph(text) == text)
     #expect(Block.read("> \(text)") == [.quote([.paragraph([Piece(text: text)])])])
   }
+  @Test(arguments: [
+    ("One line\nand another", "One line"), ("- a **point**\n- another", "a point"),
+    ("```\ncode\n```\n# A `title`\nwords", "A title"), ("> said", "said"), ("---", nil),
+  ])
+  func `gives the first line without its marks`(text: String, line: String?) {
+    #expect(Block.firstLine(of: text) == line)
+  }
   @Test func `goes eight deep and shows the rest as it is written`() {
     func depth(_ blocks: [Block]) -> (Int, Block?) {
       switch blocks.first {
@@ -174,5 +181,9 @@ struct BlockTests {
       #expect(found == 8)
       #expect(last == .paragraph([Piece(text: String(repeating: mark, count: 22) + "a")]))
     }
+  }
+  @Test func `looks for the first line only near the start`() {
+    let code = "```\n\(String(repeating: "x", count: 1200))\n```\n\n"
+    #expect(Block.firstLine(of: code + "After") == nil)
   }
 }

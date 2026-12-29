@@ -9,7 +9,7 @@ struct AgentsView: View {
   @Environment(Account.self) private var account
 
   var body: some View {
-    Cards(desk: desk) {
+    Cards(tone: .none) {
       UnreadLabel(desk: desk)
       ForEach(desk.allowed, id: \.id) { connection in
         Button {
@@ -18,17 +18,17 @@ struct AgentsView: View {
           HStack(spacing: 14) {
             AgentFace(domain: connection.domain)
             VStack(alignment: .leading, spacing: 2) {
-              Text(connection.name).font(.callout.weight(.semibold)).lineLimit(2)
+              Text(connection.name).letters(.question).lineLimit(2)
               Text(verbatim: "\(origin(of: connection)) · \(used(connection))")
-                .font(.caption).foregroundStyle(Quiet()).lineLimit(2)
+                .letters(.caption).foregroundStyle(Quiet()).lineLimit(2)
             }
             Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+            Image(systemName: "chevron.right").letters(.label)
               .accessibilityHidden(true)
           }
           .padding(.leading, 14).padding(.trailing, 18).padding(.vertical, 12)
           .contentShape(.rect)
-          .card(isPressed: true)
+          .card()
         }
         .buttonStyle(.plain)
       }
@@ -40,22 +40,19 @@ struct AgentsView: View {
         .frame(maxWidth: .infinity, minHeight: 260)
       }
       Button(words("Sign out"), action: account.signOut)
-        .font(.footnote.weight(.semibold)).foregroundStyle(Quiet())
+        .letters(.label).foregroundStyle(Quiet())
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity, minHeight: 44)
     }
     .placesBar(desk)
-    .navigationTitle(words("Agents"))
-    #if os(iOS)
-      .navigationBarTitleDisplayMode(.inline)
-    #endif
+    .titled(words("Agents"))
     // Only once the sheet is gone can the screen under it tell what went wrong.
     .sheet(item: $opened) {
       guard let connection = ending else { return }
       ending = nil
       Task { await desk.end(connection) }
     } content: { connection in
-      AgentSheet(connection: connection, desk: desk) { ending = connection }
+      AgentSheet(connection: connection, desk: desk) { ending = connection }.liesOnTop()
     }
     .refreshable { await desk.refresh() }
   }
@@ -81,7 +78,7 @@ private struct AgentSheet: View {
     ScrollView {
       VStack(spacing: 14) {
         AgentFace(domain: connection.domain, size: 64)
-        Text(connection.name).font(.headline)
+        Text(connection.name).letters(.title)
         VStack(spacing: 0) {
           line(words("Published by"), connection.domain ?? words("Not checked"))
           Divider()
@@ -119,9 +116,9 @@ private struct AgentSheet: View {
     HStack(alignment: .firstTextBaseline, spacing: 16) {
       Text(name).foregroundStyle(Quiet())
       Spacer()
-      Text(value).fontWeight(.semibold).multilineTextAlignment(.trailing)
+      Text(value).multilineTextAlignment(.trailing)
     }
-    .font(.subheadline)
+    .letters(.row)
     .padding(.vertical, 12)
     .accessibilityElement(children: .combine)
   }
@@ -168,7 +165,7 @@ struct AgentOrigin: View {
       }
       Text(words("Access goes to \(host)"))
     }
-    .font(.caption)
+    .letters(.caption)
     .foregroundStyle(Quiet())
     .fixedSize(horizontal: false, vertical: true)
   }

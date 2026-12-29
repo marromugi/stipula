@@ -113,12 +113,12 @@ struct AnswerView: View {
         prompt: question.options.isEmpty ? words("Answer") : words("Add a word"),
         text: $typed, lines: 1
       )
-      .font(.subheadline)
+      .letters(.row)
       if !written.isEmpty {
         Button {
           isSendingWords = true
         } label: {
-          Image(systemName: "arrow.up").font(.footnote.weight(.semibold)).keepsInShape()
+          Image(systemName: "arrow.up").letters(.label).keepsInShape()
             .foregroundStyle(Ink(isOnButton: true))
             .frame(width: 32, height: 32).background(Ink(), in: .circle)
             .frame(minWidth: 44, minHeight: 36)
@@ -183,10 +183,10 @@ struct QuestionWords: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(question.words).font(.callout.weight(.semibold)).lineSpacing(4)
+      Text(question.words).letters(.question).lineSpacing(4)
       if question.kind == .approval {
         Text(words("This spends money or can’t be undone."))
-          .font(.footnote).foregroundStyle(Quiet())
+          .letters(.label).foregroundStyle(Quiet())
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)

@@ -1,14 +1,31 @@
 import Stipula
 import SwiftUI
 
-extension Color {
-  /// Only for what needs the person, and for what they send.
-  static let signal = Color(red: 1, green: 0.42, blue: 0.17)
+/// How large letters are. None are bold: what matters more is larger, or darker.
+enum Letters: CGFloat {
+  case title = 18
+  case question = 16
+  case row = 14
+  case label = 13
+  case caption = 12
+}
+
+private struct Lettered: ViewModifier {
+  let letters: Letters
+  @ScaledMetric(relativeTo: .subheadline) private var scale = 1.0
+
+  func body(content: Content) -> some View {
+    content.font(.system(size: letters.rawValue * scale))
+  }
+}
+
+extension View {
+  func letters(_ letters: Letters) -> some View { modifier(Lettered(letters: letters)) }
 }
 
 extension Color {
   /// Every one is read at 4.5 to 1 or more on code over the mist, but for
-  /// a few spots while the mist is lit. None is near `signal`.
+  /// a few spots while the mist is lit. None is near a `Tone`.
   static func code(_ kind: Token.Kind, isDark: Bool) -> Color? {
     switch kind {
     case .plain: nil
@@ -25,24 +42,32 @@ extension Color {
   }
 }
 
-/// A color that means one thing everywhere, and nothing else is colored.
-struct Meaning: ShapeStyle {
+struct Paint: ShapeStyle {
   private let light: Color
   private let dark: Color
 
-  static let waiting = Meaning(
-    light: Color(red: 0.96, green: 0.35, blue: 0.04), dark: Color(red: 1, green: 0.54, blue: 0.24))
-  static let working = Meaning(
-    light: Color(red: 0.04, green: 0.45, blue: 1), dark: Color(red: 0.3, green: 0.65, blue: 1))
-  static let finished = Meaning(
-    light: Color(red: 0.05, green: 0.62, blue: 0.27), dark: Color(red: 0.2, green: 0.88, blue: 0.42)
-  )
-  static let decided = Meaning(
-    light: Color(red: 0.58, green: 0.2, blue: 0.94), dark: Color(red: 0.78, green: 0.57, blue: 1))
+  /// Each as 0xRRGGBB.
+  init(light: Int, dark: Int) {
+    let color = { (hex: Int) in
+      let part = { (shift: Int) in Double(hex >> shift & 0xFF) / 255 }
+      return Color(red: part(16), green: part(8), blue: part(0))
+    }
+    self.light = color(light)
+    self.dark = color(dark)
+  }
 
   func resolve(in environment: EnvironmentValues) -> Color {
     environment.colorScheme == .dark ? dark : light
   }
+}
+
+/// These mean one thing everywhere. Beside them only projects and kinds of work have a color.
+extension Paint {
+  static let waiting = Paint(light: 0xF5590A, dark: 0xFF8A3D)
+  static let working = Paint(light: 0x0A73FF, dark: 0x4DA6FF)
+  static let proposed = Paint(light: 0xD9267D, dark: 0xFF7AB8)
+  static let finished = Paint(light: 0x0D9E45, dark: 0x33E06B)
+  static let decided = Paint(light: 0x9433F0, dark: 0xC791FF)
 }
 
 /// What the main button is filled with, or what is written on it. On glass `.primary` and
@@ -58,13 +83,13 @@ struct Ink: ShapeStyle {
 /// For words that matter less. On glass `.secondary` is too faint to read.
 struct Quiet: ShapeStyle {
   func resolve(in environment: EnvironmentValues) -> Color {
-    Color(white: environment.colorScheme == .dark ? 0.8 : 0.3)
+    Color(white: environment.colorScheme == .dark ? 0.83 : 0.28)
   }
 }
 
 /// How a task stands, as a dot beside the word for it.
 struct Dot: View {
-  let meaning: Meaning?
+  let meaning: Paint?
 
   var body: some View {
     Group {
@@ -74,14 +99,48 @@ struct Dot: View {
         Circle().strokeBorder(.secondary, lineWidth: 1.5)
       }
     }
-    .frame(width: 9, height: 9)
+    .frame(width: 8, height: 8)
     .accessibilityHidden(true)
   }
 }
 
-/// Slow mist behind a screen. It is lit while something waits for the person.
+/// What a screen is about, as the color its mist is lit in.
+enum Tone {
+  case working, waiting, proposed, finished, none
+
+  fileprivate func light(isDark: Bool) -> Light {
+    switch self {
+    case .working: Light(0.18, 0.48, 1, isDark: isDark)
+    case .waiting: Light(1, 0.42, 0.17, isDark: isDark)
+    case .proposed: Light(1, 0.31, 0.6, isDark: isDark)
+    case .finished: Light(0.12, 0.75, 0.38, isDark: isDark)
+    case .none: Light(0.5, 0.5, 0.5, heat: 0)
+    }
+  }
+}
+
+/// A color and how strong it is, which go over into another together.
+private struct Light: Animatable, Equatable {
+  var animatableData: AnimatablePair<AnimatablePair<Double, Double>, AnimatablePair<Double, Double>>
+
+  init(_ red: Double, _ green: Double, _ blue: Double, heat: Double) {
+    animatableData = .init(.init(red, green), .init(blue, heat))
+  }
+  init(_ red: Double, _ green: Double, _ blue: Double, isDark: Bool) {
+    self.init(red, green, blue, heat: isDark ? 0.8 : 0.5)
+  }
+
+  var heat: Double { animatableData.second.second }
+  var color: Color {
+    Color(
+      red: animatableData.first.first, green: animatableData.first.second,
+      blue: animatableData.second.first)
+  }
+}
+
+/// Slow mist behind a screen.
 private struct Backdrop: View {
-  let isLit: Bool
+  let tone: Tone
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
   @Environment(\.scenePhase) private var scenePhase
@@ -98,10 +157,19 @@ private struct Backdrop: View {
       TimelineView(.animation(minimumInterval: 1 / 15, paused: isStill)) { time in
         Mist(
           size: place.size, seconds: time.date.timeIntervalSince(Self.start),
-          heat: isLit ? (isDark ? 0.6 : 0.45) : 0, isDark: isDark)
+          light: tone.light(isDark: isDark), isDark: isDark)
       }
-      .animation(.easeInOut(duration: 1.5), value: isLit)
+      .animation(.easeInOut(duration: 1.2), value: tone)
     }
+    // Thin where the lists are, so that it doesn't show between their lines.
+    .mask {
+      LinearGradient(
+        stops: [
+          .init(color: .black, location: 0.3), .init(color: .black.opacity(0.3), location: 0.62),
+          .init(color: .black.opacity(0.14), location: 1),
+        ], startPoint: .top, endPoint: .bottom)
+    }
+    .background(isDark ? .black : .white)
     .ignoresSafeArea()
     .accessibilityHidden(true)
     .onReceive(
@@ -116,12 +184,12 @@ private struct Backdrop: View {
 private struct Mist: View, Animatable {
   let size: CGSize
   let seconds: TimeInterval
-  var heat: Double
+  var light: Light
   let isDark: Bool
 
-  var animatableData: Double {
-    get { heat }
-    set { heat = newValue }
+  var animatableData: Light.AnimatableData {
+    get { light.animatableData }
+    set { light.animatableData = newValue }
   }
 
   var body: some View {
@@ -129,29 +197,56 @@ private struct Mist: View, Animatable {
       .fill(isDark ? .black : .white)
       .colorEffect(
         ShaderLibrary.bundle(.module).mist(
-          .float2(size), .float(seconds), .float(isDark ? 0.26 : 0.16), .float(heat),
-          .color(isDark ? .white : .black), .color(.signal)))
+          .float2(size), .float(seconds), .float(isDark ? 0.26 : 0.16), .float(light.heat),
+          .color(isDark ? .white : .black), .color(light.color)))
   }
 }
 
 extension View {
-  func mistBehind(isLit: Bool) -> some View {
+  func mistBehind(_ tone: Tone) -> some View {
     scrollContentBackground(.hidden)
       .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
-      .background { Backdrop(isLit: isLit) }
+      .background { Backdrop(tone: tone) }
+  }
+}
+
+/// What a card is made of. Hardly anything shows through, so that small letters are read easily.
+struct Paper: ShapeStyle {
+  func resolve(in environment: EnvironmentValues) -> Color {
+    environment.colorScheme == .dark
+      ? Color(red: 0.094, green: 0.094, blue: 0.106, opacity: 0.94) : Color(white: 1, opacity: 0.96)
   }
 }
 
 extension View {
-  /// Glass that a thing to read or to press stands on.
-  func card(_ radius: CGFloat = 30, isPressed: Bool = false) -> some View {
-    glassEffect(isPressed ? .regular.interactive() : .regular, in: .rect(cornerRadius: radius))
+  /// What things to read or to press stand on.
+  func card() -> some View {
+    let shape = RoundedRectangle(cornerRadius: 28)
+    return background(Paper(), in: shape)
+      .overlay { shape.strokeBorder(.primary.opacity(0.1)).allowsHitTesting(false) }
+      .clipShape(shape)
+  }
+
+  /// The name of a screen that is opened from another, or what stands in its place.
+  func titled(_ title: String, @ViewBuilder _ shown: () -> some View) -> some View {
+    let shown = shown()
+    return navigationTitle(title)
+      #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+      #endif
+      .toolbar { ToolbarItem(placement: .principal) { shown } }
+  }
+  /// The system would write it in bold.
+  func titled(_ title: String) -> some View {
+    titled(title) {
+      Text(title).letters(.question).lineLimit(1).accessibilityAddTraits(.isHeader)
+    }
   }
 }
 
 /// What a tab, or a screen opened from one, is made of: cards under each other, over the mist.
 struct Cards<Content: View>: View {
-  let desk: Desk
+  let tone: Tone
   @ViewBuilder let content: Content
 
   var body: some View {
@@ -160,7 +255,7 @@ struct Cards<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16).padding(.vertical, 8)
     }
-    .mistBehind(isLit: desk.waiting > 0)
+    .mistBehind(tone)
   }
 }
 
@@ -171,7 +266,7 @@ struct ScreenTitle<Trailing: View>: View {
 
   var body: some View {
     HStack(spacing: 8) {
-      Text(title).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
+      Text(title).letters(.title).lineLimit(1).minimumScaleFactor(0.6)
         .accessibilityAddTraits(.isHeader)
       Spacer()
       trailing
@@ -181,21 +276,14 @@ struct ScreenTitle<Trailing: View>: View {
   }
 }
 
-/// Stands over some cards, with how many things there are.
+/// Stands over some cards.
 struct Heading: View {
   let title: String
-  var count: Int?
 
   var body: some View {
-    HStack {
-      Text(title)
-      Spacer()
-      if let count { Text(verbatim: "\(count)").foregroundStyle(Quiet()) }
-    }
-    .font(.footnote.weight(.semibold))
-    .padding(.horizontal, 8).padding(.top, 6)
-    .accessibilityElement(children: .combine)
-    .accessibilityAddTraits(.isHeader)
+    Text(title).letters(.label).foregroundStyle(Quiet())
+      .padding(.horizontal, 8).padding(.top, 6)
+      .accessibilityAddTraits(.isHeader)
   }
 }
 
@@ -218,7 +306,7 @@ struct WideButtonStyle: ButtonStyle {
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .font(.subheadline.weight(.semibold))
+      .letters(.row)
       .foregroundStyle(
         isMain
           ? AnyShapeStyle(Ink(isOnButton: true))
@@ -233,6 +321,11 @@ struct WideButtonStyle: ButtonStyle {
       .contentShape(.rect(cornerRadius: 22))
       .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.35)
   }
+}
+
+extension Text {
+  /// What stands in an empty field. The system's own is too faint to read.
+  static func quiet(_ prompt: String) -> Text { Text(prompt).foregroundStyle(Quiet()) }
 }
 
 /// Several lines to write in. A growing TextField loses what is being converted to kanji when
@@ -251,7 +344,7 @@ struct Paragraphs: View {
       // Where the editor puts its first letter.
       .overlay(alignment: .topLeading) {
         if text.isEmpty {
-          Text(prompt).foregroundStyle(.tertiary)
+          Text(prompt).foregroundStyle(Quiet())
             .padding(.top, 8).padding(.leading, 5)
             .allowsHitTesting(false).accessibilityHidden(true)
         }

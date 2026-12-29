@@ -19,24 +19,39 @@ struct NewTaskView: View {
   var body: some View {
     Form {
       Group {
-        Picker(
-          words("Project"),
-          selection: .init {
-            chosen
-          } set: {
-            project = $0
+        Menu {
+          Picker(
+            words("Project"),
+            selection: .init {
+              chosen
+            } set: {
+              project = $0
+            }
+          ) {
+            ForEach(desk.projects, id: \.id) { Text($0.name).tag($0.id) }
           }
-        ) {
-          ForEach(desk.projects, id: \.id) { Text($0.name).tag($0.id) }
+          .pickerStyle(.inline)
+        } label: {
+          // The system's own picker keeps its size of letters.
+          HStack(spacing: 6) {
+            Text(words("Project"))
+            Spacer()
+            Text(desk.projects.first { $0.id == chosen }?.name ?? chosen)
+            Image(systemName: "chevron.up.chevron.down").accessibilityHidden(true)
+          }
+          .letters(.row)
+          .frame(maxWidth: .infinity, minHeight: 44)
+          .contentShape(.rect)
         }
-        TextField(words("Title"), text: $title)
+        .listRowInsets(.vertical, 0)
+        TextField(words("Title"), text: $title, prompt: .quiet(words("Title")))
         Paragraphs(
           prompt: words("What you want, and what done looks like"), text: $text, lines: 5)
       }
       .listRowBackground(Color.primary.opacity(0.07))
     }
-    .navigationTitle(words("New task"))
-    .addingButtons(isReady: !title.isBlank && !text.isBlank, desk: desk) {
+    .titled(words("New task"))
+    .sending(words("Add"), isReady: !title.isBlank && !text.isBlank, desk: desk) {
       await desk.addTask(to: chosen, title: title, words: text)
     }
   }
@@ -50,9 +65,9 @@ struct NewProjectView: View {
   var body: some View {
     Form {
       Group {
-        TextField(words("Name"), text: $name)
+        TextField(words("Name"), text: $name, prompt: .quiet(words("Name")))
         Section {
-          TextField(words("ID"), text: $id)
+          TextField(words("ID"), text: $id, prompt: .quiet(words("ID")))
             .autocorrectionDisabled()
             #if os(iOS)
               .textInputAutocapitalization(.never)
@@ -66,11 +81,12 @@ struct NewProjectView: View {
       }
       .listRowBackground(Color.primary.opacity(0.07))
     }
-    .navigationTitle(words("New project"))
-    .addingButtons(
-      isReady: id.wholeMatch(of: /[a-z][a-z0-9]{0,19}/) != nil && !name.isBlank, desk: desk
+    .titled(words("New project"))
+    .sending(
+      words("Add"), isReady: id.wholeMatch(of: /[a-z][a-z0-9]{0,19}/) != nil && !name.isBlank,
+      desk: desk
     ) {
-      await desk.add(Project(id: id, name: name))
+      await desk.add(ProjectInput(id: id, name: name))
     }
   }
 }
@@ -80,45 +96,50 @@ extension String {
 }
 
 extension View {
-  /// The two ways out of a sheet that adds something. What was typed stays when it could not be added.
-  fileprivate func addingButtons(
-    isReady: Bool, desk: Desk, add: @escaping () async -> Bool
+  /// The two ways out of a sheet that sends something. What was typed stays when it wasn't taken.
+  func sending(
+    _ title: String, isReady: Bool, desk: Desk, send: @escaping () async -> Bool
   ) -> some View {
-    modifier(AddingButtons(isReady: isReady, desk: desk, add: add))
+    modifier(Sending(title: title, isReady: isReady, desk: desk, send: send))
   }
 }
 
-private struct AddingButtons: ViewModifier {
+private struct Sending: ViewModifier {
+  let title: String
   let isReady: Bool
   let desk: Desk
-  let add: () async -> Bool
+  let send: () async -> Bool
   @Environment(\.dismiss) private var dismiss
 
   func body(content: Content) -> some View {
     content
-      .font(.subheadline)
-      .mistBehind(isLit: false)
-      #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-      #endif
+      .letters(.row)
+      .mistBehind(.none)
       .safeAreaInset(edge: .bottom) {
-        if let trouble = desk.unadded {
-          VStack {
-            Text(trouble.title).fontWeight(.semibold)
-            Text(trouble.advice)
+        // The alert of the screen under a sheet does not show.
+        if let trouble = desk.unadded ?? desk.trouble {
+          VStack(spacing: 2) {
+            Text(trouble.title)
+            Text(trouble.advice).foregroundStyle(Quiet())
           }
-          .font(.footnote).multilineTextAlignment(.center).padding()
+          .letters(.label).multilineTextAlignment(.center).padding()
+          .frame(maxWidth: .infinity)
+          .card()
+          .padding(.horizontal, 16).padding(.bottom, 8)
         }
       }
       .onAppear { desk.dismissTrouble() }
+      // Only here is it told that this failed.
+      .interactiveDismissDisabled(desk.busy.contains(.adding))
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button(words("Cancel"), role: .cancel) { dismiss() }
+          Button(words("Cancel"), systemImage: "xmark", role: .cancel) { dismiss() }
+            .disabled(desk.busy.contains(.adding))
         }
         ToolbarItem(placement: .confirmationAction) {
-          Button(words("Add")) {
+          Button(title, systemImage: "checkmark") {
             Task {
-              if await add() { dismiss() }
+              if await send() { dismiss() }
             }
           }
           .disabled(!isReady || desk.busy.contains(.adding))

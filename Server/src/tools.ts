@@ -95,7 +95,15 @@ function toolsFor(store: DurableObjectStub<TaskStore>): McpServer {
         project: line,
         parent: line.optional().describe("The task it is part of"),
         title: line,
-        words: text.describe("What is wanted, and what done looks like"),
+        words: text.describe(
+          "What is wanted, and what done looks like. The first line is shown under the title: say in it, in one short sentence, why it is worth doing",
+        ),
+        kind: z
+          .enum(["add", "fix", "polish", "study"])
+          .optional()
+          .describe(
+            "What sort of work it is, for the developer to tell proposals apart. add: something new. fix: something broken. polish: what works, made better. study: something to find out",
+          ),
         waits_for: z.array(line).max(50).optional().describe("Tasks that have to be done first"),
         quote: quote.optional(),
       }),

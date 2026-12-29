@@ -10,19 +10,28 @@ struct SearchView: View {
 
   var body: some View {
     let found = desk.find(typed)
-    Cards(desk: desk) {
+    Cards(tone: .none) {
       HStack(spacing: 10) {
         Icon(.search, size: 17).foregroundStyle(Quiet())
-        TextField(words("Search tasks"), text: $typed)
+        TextField(words("Search tasks"), text: $typed, prompt: .quiet(words("Search tasks")))
           .focused($isTyping).autocorrectionDisabled().submitLabel(.search)
       }
-      .font(.subheadline)
+      .letters(.row)
       .padding(.horizontal, 18).frame(minHeight: 48)
-      .card(24)
-      if !found.open.isEmpty { TaskList(tasks: found.open) }
+      .card()
+      if !found.open.isEmpty {
+        Rows(items: found.open, id: \.task.id) { open in
+          NavigationLink(value: Screen.task(open.task.id)) {
+            Row(title: open.task.title, caption: Standing(of: open).title, end: .chevron) {
+              ProjectMark(desk.project(of: open.task.id))
+            }
+          }
+          .buttonStyle(.plain)
+        }
+      }
       if !found.finished.isEmpty {
-        Heading(title: words("Done"), count: found.finished.count)
-        FinishedList(tasks: found.finished, desk: desk)
+        Heading(title: words("Done"))
+        FinishedList(tasks: found.finished, desk: desk, saysDay: true)
       }
       if !found.open.isEmpty || !found.finished.isEmpty {
         UnreadLabel(desk: desk, needsPast: true)
@@ -33,10 +42,7 @@ struct SearchView: View {
     }
     .scrollDismissesKeyboard(.interactively)
     .opensScreens(desk)
-    .navigationTitle(words("Search"))
-    #if os(iOS)
-      .navigationBarTitleDisplayMode(.inline)
-    #endif
+    .titled(words("Search"))
     .toolbar {
       ToolbarItem(placement: .cancellationAction) {
         Button(words("Close"), systemImage: "xmark", role: .cancel) { dismiss() }

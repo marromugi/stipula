@@ -112,22 +112,25 @@ struct DeskTests {
     await desk.accept("app-1")
     await desk.drop("app-2")
     _ = await desk.answer(question, "This")
-    _ = await desk.add(Project(id: "app", name: "App"))
+    _ = await desk.add(ProjectInput(id: "app", name: "App"))
     _ = await desk.addTask(to: "app", title: "A title", words: "Some words")
+    _ = await desk.set(ProjectLook(icon: "leaf", color: .green), of: "app")
     let sent = made.asked.filter { !$0.line.hasPrefix("GET") }
     #expect(
       sent.map(\.line) == [
         "POST /v1/connections/a1/allow", "POST /v1/connections/a1/refuse",
         "DELETE /v1/connections/c1", "POST /v1/tasks/app-1/accept", "POST /v1/tasks/app-2/drop",
         "PUT /v1/questions/7/answer", "POST /v1/projects", "POST /v1/tasks",
+        "PUT /v1/projects/app/look",
       ])
-    let bodies = try sent.suffix(3).map {
+    let bodies = try sent.suffix(4).map {
       try JSONDecoder().decode([String: String].self, from: Data($0.body.utf8))
     }
     #expect(
       bodies == [
         ["what": "This"], ["id": "app", "name": "App"],
         ["project": "app", "title": "A title", "words": "Some words"],
+        ["icon": "leaf", "color": "green"],
       ])
   }
   @Test(arguments: [
@@ -229,6 +232,38 @@ struct DeskTests {
     made.fail("GET /v1/tasks", .timedOut)
     await desk.refresh()
     #expect(desk.unread == .offline)
+  }
+  @Test func `tells on its sheet that a look was not saved`() async {
+    let made = MadeUpServer()
+    let desk = await read(made)
+    made.fail("PUT /v1/projects/app/look")
+    #expect(await desk.set(ProjectLook(icon: "house", color: .blue), of: "app") == false)
+    #expect(desk.unadded == .offline && desk.trouble == nil)
+  }
+  @Test func `no longer holds a task whose last question was answered`() async throws {
+    let made = MadeUpServer([
+      "GET /v1/questions": (200, #"{"questions":[\#(open)]}"#),
+      "GET /v1/tasks": (200, #"{"tasks":[\#(task)]}"#),
+      "PUT /v1/questions/7/answer": (200, #"{"decision":1}"#),
+    ])
+    let desk = await read(made)
+    let question = try #require(desk.questions.first)
+    made.fail("GET /v1/tasks")
+    #expect(await desk.answer(question, "This"))
+    #expect(desk.unread == .offline && desk.tasks.map(\.isAsked) == [false])
+  }
+  @Test func `holds a task while another of its questions is open`() async throws {
+    let more = other.replacingOccurrences(of: "app-2", with: "app-1")
+    let made = MadeUpServer([
+      "GET /v1/questions": (200, #"{"questions":[\#(open),\#(more)]}"#),
+      "GET /v1/tasks": (200, #"{"tasks":[\#(task)]}"#),
+      "PUT /v1/questions/7/answer": (200, #"{"decision":1}"#),
+    ])
+    let desk = await read(made)
+    let question = try #require(desk.questions.first)
+    made.fail("GET /v1/tasks")
+    #expect(await desk.answer(question, "This"))
+    #expect(desk.questions.map(\.id) == [9] && desk.tasks.map(\.isAsked) == [true])
   }
   @Test func `signs out when a change or an open task is refused`() async {
     let made = MadeUpServer([
