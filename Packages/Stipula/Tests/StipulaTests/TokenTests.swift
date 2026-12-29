@@ -97,4 +97,36 @@ struct TokenTests {
         [Token(text: "e", kind: .plain)],
       ])
   }
+  @Test func `parts any code into pages that hold all of it`() {
+    let parts = ["a", "字", "👩‍💻", "e\u{301}", "\t", "\n", "\r\n", "\u{2028}"]
+    let kinds = [Token.Kind.plain, .comment, .value]
+    var seed: UInt64 = 20_261_229
+    func pick(_ count: Int) -> Int {
+      seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+      return Int(seed >> 33) % count
+    }
+    for _ in 0..<2_000 {
+      let tokens = (0..<pick(12)).map { _ in
+        Token(
+          text: (0...pick(6)).map { _ in parts[pick(parts.count)] }.joined(),
+          kind: kinds[pick(kinds.count)])
+      }
+      let most = 1 + pick(20)
+      let pages = tokens.pages(within: most)
+      let letters = { (tokens: [Token]) in
+        tokens.flatMap { token in token.text.map { "\($0)\(token.kind)" } }
+      }
+      #expect(
+        letters(pages.flatMap(\.self)).filter { $0.first?.isNewline == false }
+          == letters(tokens).filter { $0.first?.isNewline == false })
+      let lines = { (tokens: [Token]) in
+        tokens.map(\.text).joined()
+          .split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(\.count)
+      }
+      #expect(pages.flatMap(lines) == lines(tokens))
+      for page in pages.map(lines) {
+        #expect(page.count == 1 || page.count * (page.max() ?? 0) <= most)
+      }
+    }
+  }
 }
