@@ -59,9 +59,16 @@ private struct CodeView: View {
   @ScaledMetric(relativeTo: .footnote) private var ascent = 12.5
 
   var body: some View {
+    // One text of some hundreds of lines in the largest letters is too tall to be drawn.
+    let pages = (tokens ?? [Token(text: code, kind: .plain)]).pages(of: 100)
     ScrollView(.horizontal) {
-      Text(tokens.map { AttributedString($0, isDark: colorScheme == .dark) } ?? .init(code))
-        .font(.footnote.monospaced()).lineSpacing(2).padding(12)
+      // As far apart as the lines in a page, so that nothing shows where one ends.
+      VStack(alignment: .leading, spacing: 2) {
+        ForEach(pages.indices, id: \.self) {
+          Text(AttributedString(pages[$0], isDark: colorScheme == .dark))
+        }
+      }
+      .font(.footnote.monospaced()).lineSpacing(2).padding(12)
     }
     // The mark of a list stands by the first line, not by the foot of the whole.
     .alignmentGuide(.firstTextBaseline) { [ascent] _ in 12 + ascent }

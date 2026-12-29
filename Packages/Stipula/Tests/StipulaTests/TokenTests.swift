@@ -75,4 +75,25 @@ struct TokenTests {
   func `gives nothing when it is not that code`(html: String) {
     #expect(Token.read(html, of: "a b") == nil)
   }
+  @Test(arguments: [
+    ("a", ["a"]), ("a\nb", ["a\nb"]), ("a\nb\nc", ["a\nb", "c"]),
+    ("a\nb\nc\nd\ne", ["a\nb", "c\nd", "e"]), ("a\r\nb\r\nc", ["a\r\nb", "c"]),
+    ("a\n\n\nb", ["a\n", "\nb"]), ("", [""]),
+  ])
+  func `parts a code into pages of lines`(code: String, pages: [String]) {
+    let found = [Token(text: code, kind: .plain)].pages(of: 2)
+    #expect(found.map { $0.map(\.text).joined() } == pages)
+  }
+  @Test func `keeps the colors when a page ends inside a part`() {
+    let tokens = [
+      Token(text: "a\n", kind: .plain), Token(text: "/* b\nc\nd */", kind: .comment),
+      Token(text: "\ne", kind: .plain),
+    ]
+    #expect(
+      tokens.pages(of: 2) == [
+        [Token(text: "a\n", kind: .plain), Token(text: "/* b", kind: .comment)],
+        [Token(text: "c\nd */", kind: .comment)],
+        [Token(text: "e", kind: .plain)],
+      ])
+  }
 }
