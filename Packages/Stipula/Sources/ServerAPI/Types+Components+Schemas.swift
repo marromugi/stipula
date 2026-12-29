@@ -374,6 +374,10 @@ extension Components {
             package var url: Swift.String?
             /// - Remark: Generated from `#/components/schemas/Holder/branch`.
             package var branch: Swift.String?
+            /// The page of `branch`, there once it is on the remote
+            ///
+            /// - Remark: Generated from `#/components/schemas/Holder/branchUrl`.
+            package var branchUrl: Swift.String?
             /// The paths it said it would change
             ///
             /// - Remark: Generated from `#/components/schemas/Holder/touches`.
@@ -391,6 +395,7 @@ extension Components {
             ///   - place:
             ///   - url:
             ///   - branch:
+            ///   - branchUrl: The page of `branch`, there once it is on the remote
             ///   - touches: The paths it said it would change
             ///   - lastSeen: Milliseconds since 1970
             package init(
@@ -400,6 +405,7 @@ extension Components {
                 place: Swift.String,
                 url: Swift.String? = nil,
                 branch: Swift.String? = nil,
+                branchUrl: Swift.String? = nil,
                 touches: [Swift.String],
                 lastSeen: Swift.Int64
             ) {
@@ -409,6 +415,7 @@ extension Components {
                 self.place = place
                 self.url = url
                 self.branch = branch
+                self.branchUrl = branchUrl
                 self.touches = touches
                 self.lastSeen = lastSeen
             }
@@ -419,6 +426,7 @@ extension Components {
                 case place
                 case url
                 case branch
+                case branchUrl
                 case touches
                 case lastSeen
             }
@@ -1212,6 +1220,10 @@ extension Components {
                 package var claim: Swift.Int
                 /// - Remark: Generated from `#/components/schemas/ClaimedEvent/detail/branch`.
                 package var branch: Swift.String?
+                /// The page of `branch`, there once it is on the remote
+                ///
+                /// - Remark: Generated from `#/components/schemas/ClaimedEvent/detail/branchUrl`.
+                package var branchUrl: Swift.String?
                 /// - Remark: Generated from `#/components/schemas/ClaimedEvent/detail/touches`.
                 package var touches: [Swift.String]
                 /// Creates a new `DetailPayload`.
@@ -1219,19 +1231,23 @@ extension Components {
                 /// - Parameters:
                 ///   - claim:
                 ///   - branch:
+                ///   - branchUrl: The page of `branch`, there once it is on the remote
                 ///   - touches:
                 package init(
                     claim: Swift.Int,
                     branch: Swift.String? = nil,
+                    branchUrl: Swift.String? = nil,
                     touches: [Swift.String]
                 ) {
                     self.claim = claim
                     self.branch = branch
+                    self.branchUrl = branchUrl
                     self.touches = touches
                 }
                 package enum CodingKeys: String, CodingKey {
                     case claim
                     case branch
+                    case branchUrl
                     case touches
                 }
             }
@@ -1296,6 +1312,10 @@ extension Components {
                 package var claim: Swift.Int
                 /// - Remark: Generated from `#/components/schemas/MovedEvent/detail/branch`.
                 package var branch: Swift.String?
+                /// The page of `branch`, there once it is on the remote
+                ///
+                /// - Remark: Generated from `#/components/schemas/MovedEvent/detail/branchUrl`.
+                package var branchUrl: Swift.String?
                 /// - Remark: Generated from `#/components/schemas/MovedEvent/detail/touches`.
                 package var touches: [Swift.String]
                 /// Creates a new `DetailPayload`.
@@ -1303,19 +1323,23 @@ extension Components {
                 /// - Parameters:
                 ///   - claim:
                 ///   - branch:
+                ///   - branchUrl: The page of `branch`, there once it is on the remote
                 ///   - touches:
                 package init(
                     claim: Swift.Int,
                     branch: Swift.String? = nil,
+                    branchUrl: Swift.String? = nil,
                     touches: [Swift.String]
                 ) {
                     self.claim = claim
                     self.branch = branch
+                    self.branchUrl = branchUrl
                     self.touches = touches
                 }
                 package enum CodingKeys: String, CodingKey {
                     case claim
                     case branch
+                    case branchUrl
                     case touches
                 }
             }

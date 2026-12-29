@@ -54,9 +54,23 @@ it("offers eleven tools, and says how to work with them", async () => {
 });
 
 it("takes a task from its claim to its end, with an answer on the way", async () => {
-  expect(await call("claim_task", claiming)).toMatchObject({ ok: true, claim: 1, overlaps: [] });
+  const page = "https://example.com/tree/sort";
+  expect(await call("claim_task", { ...claiming, branch_url: page })).toMatchObject({
+    ok: true,
+    claim: 1,
+    overlaps: [],
+  });
   expect(await call("list_tasks", { project: "app" })).toMatchObject([
-    { id: "app-1", holder: { session: "first", place: "cloud", url: session.url, branch: "sort" } },
+    {
+      id: "app-1",
+      holder: {
+        session: "first",
+        place: "cloud",
+        url: session.url,
+        branch: "sort",
+        branchUrl: page,
+      },
+    },
   ]);
   expect(await call("list_tasks", { project: "none" })).toEqual([]);
   const asked = {
@@ -135,10 +149,16 @@ it("waits for what has to be done first, and takes up the task again after it", 
     claim: 1,
     task: { id: "app-1" },
   });
+  const page = "https://example.com/tree/sort";
   const moved = { claim: 1, note: "started", branch: "sort", touches: ["src/list"] };
+  expect(await refusal("check_in", { ...moved, branch_url: "http://example.com/sort" })).toBe(true);
+  expect(await call("check_in", { claim: 1, branch: "sort", branch_url: page })).toMatchObject({
+    ok: true,
+  });
   expect(await call("check_in", moved)).toMatchObject({ ok: true, overlaps: [] });
   expect((await store.readTask("app-1"))?.holder).toMatchObject({
     branch: "sort",
+    branchUrl: page,
     touches: ["src/list"],
   });
   const found = { session: "first", project: "app", parent: "app-1", title: "Index", words: "W" };

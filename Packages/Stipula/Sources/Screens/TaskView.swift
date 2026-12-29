@@ -107,14 +107,7 @@ struct TaskView: View {
           .accessibilityAddTraits(.isHeader)
         HStack(spacing: 14) {
           if let project { Text(project.name) }
-          if let branch = reading.holder?.branch {
-            HStack(spacing: 5) {
-              Icon(.branch, size: 13)
-              Text(branch).lineLimit(1)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(words("Branch")).accessibilityValue(branch)
-          }
+          if let holder = reading.holder { BranchLabel(holder: holder) }
         }
         .letters(.caption).foregroundStyle(Quiet())
       }
@@ -176,9 +169,7 @@ struct TaskView: View {
         Button(words("Accept")) { Task { await task.accept() } }
           .buttonStyle(BarButtonStyle(isMain: true))
           .disabled(desk.busy.contains(.task(task.id)))
-      } else if let holder = reading.holder, let link = holder.url.flatMap(URL.init(string:)),
-        link.scheme == "https"
-      {
+      } else if let holder = reading.holder, let link = holder.sessionPage {
         Link(destination: link) {
           HStack(spacing: 9) {
             Icon(Glyph(place: holder.place), size: 18)
@@ -218,6 +209,38 @@ struct TaskView: View {
         }
         // Behind the keyboard too, whose corners are round.
         .ignoresSafeArea(edges: .bottom).allowsHitTesting(false)
+    }
+  }
+}
+
+/// The branch the work is on, which opens once it is on the remote.
+private struct BranchLabel: View {
+  let holder: Holder
+
+  var body: some View {
+    if let branch = holder.branch {
+      Group {
+        if let page = holder.branchPage {
+          Link(destination: page) {
+            name(of: branch, opens: true)
+              // Easier to hit than letters this small, without taking more room.
+              .padding(.vertical, 14).contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .padding(.vertical, -14)
+        } else {
+          name(of: branch, opens: false).accessibilityElement(children: .ignore)
+        }
+      }
+      .accessibilityLabel(words("Branch")).accessibilityValue(branch)
+    }
+  }
+
+  private func name(of branch: String, opens: Bool) -> some View {
+    HStack(spacing: 5) {
+      Icon(.branch, size: 13)
+      Text(branch).lineLimit(1)
+      if opens { Image(systemName: "arrow.up.right").imageScale(.small) }
     }
   }
 }
