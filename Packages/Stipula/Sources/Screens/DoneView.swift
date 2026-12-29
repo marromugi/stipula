@@ -136,10 +136,8 @@ struct FinishedList: View {
   var body: some View {
     Rows(items: tasks, id: \.id) { task in
       NavigationLink(value: Screen.task(task.id)) {
-        Row(title: task.title) {
+        Row(title: task.title, end: .time(time(of: task))) {
           ProjectMark(desk.project(of: task.id))
-        } end: {
-          Text(time(of: task)).fixedSize()
         }
       }
       .buttonStyle(.plain)

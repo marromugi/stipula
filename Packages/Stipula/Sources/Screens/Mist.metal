@@ -42,7 +42,7 @@ static float cloud(float2 p) {
   float density = saturate(
     smoothstep(0.36, 0.74, cloud(p + 2.4 * r)) * 0.85 + smoothstep(0.5, 0.8, r.x) * 0.25);
   float corner = 1 - smoothstep(0.1, 0.95, 0.72 * distance(p, float2(0.8, 0.1)));
-  float glow = saturate(smoothstep(0.5, 0.72, r.y) * corner * 1.1);
+  float glow = saturate(mix(0.35, 1.0, smoothstep(0.5, 0.72, r.y)) * corner * 1.1);
 
   float2 speck = floor(position / 0.75) + fmod(floor(seconds * 12), 64) * float2(17.3, 9.1);
   float grain = fract(sin(dot(speck, float2(12.9898, 78.233))) * 43758.5453) - 0.5;

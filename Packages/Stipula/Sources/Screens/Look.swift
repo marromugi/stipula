@@ -211,7 +211,7 @@ extension View {
 }
 
 /// What a card is made of. Hardly anything shows through, so that small letters are read easily.
-private struct Paper: ShapeStyle {
+struct Paper: ShapeStyle {
   func resolve(in environment: EnvironmentValues) -> Color {
     environment.colorScheme == .dark
       ? Color(red: 0.094, green: 0.094, blue: 0.106, opacity: 0.94) : Color(white: 1, opacity: 0.96)
@@ -323,6 +323,11 @@ struct WideButtonStyle: ButtonStyle {
   }
 }
 
+extension Text {
+  /// What stands in an empty field. The system's own is too faint to read.
+  static func quiet(_ prompt: String) -> Text { Text(prompt).foregroundStyle(Quiet()) }
+}
+
 /// Several lines to write in. A growing TextField loses what is being converted to kanji when
 /// return on a keyboard settles it, and a TextEditor keeps it.
 struct Paragraphs: View {
@@ -339,7 +344,7 @@ struct Paragraphs: View {
       // Where the editor puts its first letter.
       .overlay(alignment: .topLeading) {
         if text.isEmpty {
-          Text(prompt).foregroundStyle(.tertiary)
+          Text(prompt).foregroundStyle(Quiet())
             .padding(.top, 8).padding(.leading, 5)
             .allowsHitTesting(false).accessibilityHidden(true)
         }

@@ -13,7 +13,7 @@ struct SearchView: View {
     Cards(tone: .none) {
       HStack(spacing: 10) {
         Icon(.search, size: 17).foregroundStyle(Quiet())
-        TextField(words("Search tasks"), text: $typed)
+        TextField(words("Search tasks"), text: $typed, prompt: .quiet(words("Search tasks")))
           .focused($isTyping).autocorrectionDisabled().submitLabel(.search)
       }
       .letters(.row)
@@ -22,10 +22,8 @@ struct SearchView: View {
       if !found.open.isEmpty {
         Rows(items: found.open, id: \.task.id) { open in
           NavigationLink(value: Screen.task(open.task.id)) {
-            Row(title: open.task.title, caption: Standing(of: open).title) {
+            Row(title: open.task.title, caption: Standing(of: open).title, end: .chevron) {
               ProjectMark(desk.project(of: open.task.id))
-            } end: {
-              Chevron()
             }
           }
           .buttonStyle(.plain)

@@ -21,34 +21,48 @@ struct Rows<Item, ID: Hashable, Content: View>: View {
 }
 
 /// An image that tells it from the others, what it is called, and one thing about it.
-struct Row<Lead: View, End: View>: View {
+struct Row<Lead: View>: View {
+  enum End {
+    case nothing
+    /// Says that the line opens something, where nothing else stands at its end.
+    case chevron
+    case time(String)
+  }
+
   let title: String
   var caption: String?
+  var end = End.nothing
   @ViewBuilder let mark: Lead
-  @ViewBuilder let end: End
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  /// Beside large letters a time would take the room of the title.
+  private var isTall: Bool { typeSize.isAccessibilitySize }
 
   var body: some View {
     HStack(spacing: 14) {
       mark
       VStack(alignment: .leading, spacing: 3) {
-        Text(title).letters(.row).lineLimit(2)
-        if let caption { Text(caption).letters(.caption).foregroundStyle(Quiet()).lineLimit(1) }
+        Text(title).letters(.row).lineLimit(isTall ? 5 : 2)
+        if let caption { small(caption).lineLimit(isTall ? 2 : 1) }
+        if isTall, case .time(let time) = end { small(time) }
       }
       Spacer(minLength: 0)
-      end.letters(.caption).foregroundStyle(Quiet())
+      switch end {
+      case .nothing: EmptyView()
+      case .chevron:
+        small(Image(systemName: "chevron.right")).accessibilityHidden(true)
+      case .time(let time): if !isTall { small(time).fixedSize() }
+      }
     }
     .multilineTextAlignment(.leading)
     .padding(.leading, 14).padding(.trailing, 16).padding(.vertical, 10)
     .frame(minHeight: 60)
     .contentShape(.rect)
   }
-}
 
-/// Says that a line opens something, where nothing else stands at its end.
-struct Chevron: View {
-  var body: some View {
-    Image(systemName: "chevron.right").letters(.caption).foregroundStyle(Quiet())
-      .accessibilityHidden(true)
+  private func small(_ text: String) -> some View { small(Text(text)) }
+  private func small(_ shown: some View) -> some View {
+    shown.letters(.caption).foregroundStyle(Quiet())
   }
 }
 
@@ -78,7 +92,7 @@ struct Tabs<Part: Hashable>: View {
           .lineLimit(1).minimumScaleFactor(0.7)
           .padding(.horizontal, 6)
           .frame(maxWidth: .infinity, minHeight: 44)
-          .background(.primary.opacity(item.part == open ? 0.16 : 0), in: .capsule)
+          .background(.primary.opacity(item.part == open ? 0.2 : 0), in: .capsule)
           .contentShape(.capsule)
         }
         .buttonStyle(.plain)
@@ -89,7 +103,8 @@ struct Tabs<Part: Hashable>: View {
     .letters(.label)
     .keepsInShape()
     .padding(4)
-    .glassEffect(.regular, in: .capsule)
+    .background(Paper(), in: .capsule)
+    .overlay { Capsule().strokeBorder(.primary.opacity(0.1)).allowsHitTesting(false) }
     .accessibilityElement(children: .contain)
     .accessibilityAddTraits(.isTabBar)
   }
@@ -103,15 +118,14 @@ struct StartedRow<Lead: View>: View {
 
   var body: some View {
     NavigationLink(value: Screen.task(open.task.id)) {
-      Row(title: open.task.title, caption: doing) {
-        mark
-      } end: {
-        if let holder = open.holder { Text(Date(milliseconds: holder.lastSeen).ago).fixedSize() }
-      }
+      Row(title: open.task.title, caption: doing, end: seen) { mark }
     }
     .buttonStyle(.plain)
   }
 
+  private var seen: Row<Lead>.End {
+    open.holder.map { .time(Date(milliseconds: $0.lastSeen).ago) } ?? .nothing
+  }
   private var doing: String? {
     // An old note may be of a session that has left since.
     desk.unreadPast == nil
@@ -128,10 +142,7 @@ struct ProposedRow<Lead: View>: View {
   var body: some View {
     HStack(spacing: 0) {
       NavigationLink(value: Screen.task(open.task.id)) {
-        Row(title: open.task.title, caption: caption) {
-          mark
-        } end: {
-        }
+        Row(title: open.task.title, caption: caption) { mark }
       }
       Button {
         Task { await desk.accept(open.task.id) }

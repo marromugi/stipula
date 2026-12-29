@@ -33,7 +33,8 @@ struct LookView: View {
         colors
         HStack(spacing: 10) {
           Icon(.search, size: 17).foregroundStyle(Quiet())
-          TextField(words("Search"), text: $typed).autocorrectionDisabled().submitLabel(.search)
+          TextField(words("Search"), text: $typed, prompt: .quiet(words("Search")))
+            .autocorrectionDisabled().submitLabel(.search)
         }
         .letters(.row)
         .padding(.horizontal, 16).frame(minHeight: 46)
@@ -82,7 +83,7 @@ struct LookView: View {
             self.group = group
           } label: {
             Text(group?.title ?? words("All")).letters(.label)
-              .padding(.horizontal, 14).frame(minHeight: 44)
+              .padding(.horizontal, 9).frame(minHeight: 44)
               .background(.primary.opacity(group == self.group ? 0.14 : 0), in: .capsule)
               .contentShape(.capsule)
           }

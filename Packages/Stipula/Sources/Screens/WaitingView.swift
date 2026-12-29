@@ -31,7 +31,9 @@ struct WaitingView: View {
           nothing(words("Nothing is being worked on"))
         } else {
           Rows(items: started, id: \.task.id) { open in
-            StartedRow(open: open, desk: desk) { ProjectMark(desk.project(of: open.task.id)) }
+            StartedRow(open: open, desk: desk) {
+              ProjectMark(desk.project(of: open.task.id))
+            }
           }
         }
       case .asked: asked
@@ -75,10 +77,8 @@ struct WaitingView: View {
     if !others.isEmpty {
       Rows(items: others, id: \.id) { question in
         NavigationLink(value: Screen.task(question.task)) {
-          Row(title: question.words, caption: desk.title(of: question.task)) {
+          Row(title: question.words, caption: desk.title(of: question.task), end: .chevron) {
             ProjectMark(desk.project(of: question.task))
-          } end: {
-            Chevron()
           }
         }
         .buttonStyle(.plain)

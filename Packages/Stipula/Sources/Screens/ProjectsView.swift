@@ -48,7 +48,7 @@ struct ProjectsView: View {
       isAdding = true
     } label: {
       VStack(alignment: .leading) {
-        Icon(.add, size: 20).frame(width: 42, height: 42)
+        Icon(.add, size: 20).keepsInShape().frame(width: 42, height: 42)
         Spacer(minLength: 12)
         Text(words("New project")).letters(.row)
       }
@@ -139,10 +139,8 @@ struct ProjectView: View {
         if !questions.isEmpty {
           Rows(items: questions, id: \.id) { question in
             NavigationLink(value: Screen.task(question.task)) {
-              Row(title: question.words) {
+              Row(title: question.words, end: .chevron) {
                 Dot(meaning: .waiting).frame(width: 32)
-              } end: {
-                Chevron()
               }
             }
             .buttonStyle(.plain)
@@ -249,10 +247,8 @@ struct TaskList: View {
   var body: some View {
     Rows(items: tasks, id: \.task.id) { open in
       NavigationLink(value: Screen.task(open.task.id)) {
-        Row(title: open.task.title, caption: caption(of: open)) {
+        Row(title: open.task.title, caption: caption(of: open), end: .chevron) {
           KindMark(kind: open.task.kind)
-        } end: {
-          Chevron()
         }
       }
       .buttonStyle(.plain)

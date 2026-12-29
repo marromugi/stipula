@@ -19,17 +19,29 @@ struct NewTaskView: View {
   var body: some View {
     Form {
       Group {
-        Picker(
-          words("Project"),
-          selection: .init {
-            chosen
-          } set: {
-            project = $0
+        LabeledContent(words("Project")) {
+          Menu {
+            Picker(
+              words("Project"),
+              selection: .init {
+                chosen
+              } set: {
+                project = $0
+              }
+            ) {
+              ForEach(desk.projects, id: \.id) { Text($0.name).tag($0.id) }
+            }
+            .pickerStyle(.inline)
+          } label: {
+            // The system's own picker keeps its size of letters.
+            HStack(spacing: 6) {
+              Text(desk.projects.first { $0.id == chosen }?.name ?? chosen)
+              Image(systemName: "chevron.up.chevron.down").accessibilityHidden(true)
+            }
+            .letters(.row)
           }
-        ) {
-          ForEach(desk.projects, id: \.id) { Text($0.name).tag($0.id) }
         }
-        TextField(words("Title"), text: $title)
+        TextField(words("Title"), text: $title, prompt: .quiet(words("Title")))
         Paragraphs(
           prompt: words("What you want, and what done looks like"), text: $text, lines: 5)
       }
@@ -50,9 +62,9 @@ struct NewProjectView: View {
   var body: some View {
     Form {
       Group {
-        TextField(words("Name"), text: $name)
+        TextField(words("Name"), text: $name, prompt: .quiet(words("Name")))
         Section {
-          TextField(words("ID"), text: $id)
+          TextField(words("ID"), text: $id, prompt: .quiet(words("ID")))
             .autocorrectionDisabled()
             #if os(iOS)
               .textInputAutocapitalization(.never)
