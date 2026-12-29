@@ -59,8 +59,8 @@ private struct CodeView: View {
   @ScaledMetric(relativeTo: .footnote) private var ascent = 12.5
 
   var body: some View {
-    // One text of some hundreds of lines in the largest letters is too tall to be drawn.
-    let pages = (tokens ?? [Token(text: code, kind: .plain)]).pages(of: 100)
+    // One text of over 2^28 pixels stays blank: some 13,500 Japanese letters at the largest size.
+    let pages = (tokens ?? [Token(text: code, kind: .plain)]).pages(within: 10_000)
     ScrollView(.horizontal) {
       // As far apart as the lines in a page, so that nothing shows where one ends.
       VStack(alignment: .leading, spacing: 2) {

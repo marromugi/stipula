@@ -44,21 +44,36 @@ package nonisolated struct Token: Equatable, Sendable {
 }
 
 extension [Token] {
-  /// In pages of at most so many lines. The break between two pages is in neither.
-  package nonisolated func pages(of most: Int) -> [[Token]] {
+  /// In pages whose lines, times the letters of the longest, are at most so many. A longer line is
+  /// a page alone. The break between two pages is in neither.
+  package nonisolated func pages(within most: Int) -> [[Token]] {
+    var heights: [Int] = []
+    var longest = 0
+    let lines = map(\.text).joined()
+      .split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+    for length in lines.map(\.count) {
+      longest = Swift.max(longest, length)
+      if let height = heights.last, (height + 1) * longest <= most {
+        heights[heights.count - 1] += 1
+      } else {
+        heights.append(1)
+        longest = length
+      }
+    }
+
     var pages: [[Token]] = [[]]
-    var lines = 1
+    var line = 1
     for token in self {
       let text = token.text
       var start = text.startIndex
       for index in text.indices where text[index].isNewline {
-        if lines < most {
-          lines += 1
+        if line < heights[pages.count - 1] {
+          line += 1
           continue
         }
         pages[pages.count - 1].append(Token(text: String(text[start..<index]), kind: token.kind))
         pages.append([])
-        lines = 1
+        line = 1
         start = text.index(after: index)
       }
       pages[pages.count - 1].append(Token(text: String(text[start...]), kind: token.kind))
