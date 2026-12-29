@@ -222,12 +222,9 @@ private struct BranchLabel: View {
       Group {
         if let page = holder.branchPage {
           Link(destination: page) {
-            name(of: branch, opens: true)
-              // Easier to hit than letters this small, without taking more room.
-              .padding(.vertical, 14).contentShape(.rect)
+            name(of: branch, opens: true).contentShape(.rect)
           }
           .buttonStyle(.plain)
-          .padding(.vertical, -14)
         } else {
           name(of: branch, opens: false).accessibilityElement(children: .ignore)
         }
