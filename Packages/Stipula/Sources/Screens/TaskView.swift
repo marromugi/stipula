@@ -7,6 +7,7 @@ struct TaskView: View {
   private let desk: Desk
   @State private var isDropping = false
   @State private var part: TaskPart?
+  @Environment(\.colorScheme) private var colorScheme
 
   init(task: OpenedTask, desk: Desk) {
     _task = State(initialValue: task)
@@ -128,8 +129,10 @@ struct TaskView: View {
           note.map { Block.firstLine(of: $0.words) ?? $0.words }
             ?? words("It has not said yet what it does."),
           at: note?.at ?? holder.lastSeen, dot: .working)
-      } else if reading.task.state == .proposed, let first = reading.history.first {
-        line(reading.task.kind?.title ?? words("Proposed"), at: first.at, dot: nil)
+      } else if reading.task.state == .proposed, let kind = reading.task.kind,
+        let first = reading.history.first
+      {
+        line(kind.title, at: first.at, dot: nil)
       }
     }
   }
@@ -151,8 +154,12 @@ struct TaskView: View {
 
   /// What it waits for, and then all of its words, which can be long.
   private func content(of reading: TaskReading) -> some View {
-    VStack(alignment: .leading, spacing: 14) {
-      ForEach(reading.waits, id: \.id) { WaitLabel(wait: $0, desk: desk) }
+    VStack(alignment: .leading, spacing: 24) {
+      if !reading.waits.isEmpty {
+        VStack(alignment: .leading, spacing: 10) {
+          ForEach(reading.waits, id: \.id) { WaitLabel(wait: $0, desk: desk) }
+        }
+      }
       MarkdownText(text: reading.task.words).letters(.row).lineSpacing(6)
         .textSelection(.enabled)
     }
@@ -165,7 +172,7 @@ struct TaskView: View {
     HStack(spacing: 8) {
       if reading.task.state == .proposed {
         Button(words("Accept")) { Task { await task.accept() } }
-          .buttonStyle(BarButtonStyle(isMain: questions.isEmpty))
+          .buttonStyle(BarButtonStyle(isMain: true))
           .disabled(desk.busy.contains(.task(task.id)))
       } else if let holder = reading.holder, let link = holder.url.flatMap(URL.init(string:)),
         link.scheme == "https"
@@ -196,27 +203,37 @@ struct TaskView: View {
       }
     }
     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-    .padding(.horizontal, 16).padding(.bottom, 4)
+    .padding(.horizontal, 16).padding(.top, 28).padding(.bottom, 4)
+    // What scrolls is gone before it comes between or under the buttons.
+    .background {
+      LinearGradient(
+        stops: [.init(color: .clear, location: 0), .init(color: ground, location: 0.45)],
+        startPoint: .top, endPoint: .bottom
+      )
+      .ignoresSafeArea().allowsHitTesting(false)
+    }
   }
+
+  private var ground: Color { colorScheme == .dark ? .black : .white }
 }
 
-/// Lies over what scrolls, so nothing may show through its letters.
+/// Lies over what scrolls, so nothing shows through it.
 private struct BarButtonStyle: ButtonStyle {
   let isMain: Bool
   @Environment(\.isEnabled) private var isEnabled
 
   func makeBody(configuration: Configuration) -> some View {
-    let label = configuration.label
+    configuration.label
       .letters(.row).lineLimit(1)
+      .foregroundStyle(isMain ? AnyShapeStyle(Ink(isOnButton: true)) : AnyShapeStyle(.primary))
       .padding(.horizontal, 16)
       .frame(maxWidth: .infinity, minHeight: 48)
+      .background(
+        isMain ? AnyShapeStyle(Ink()) : AnyShapeStyle(Paint(light: 0xE4E4E8, dark: 0x3A3A40)),
+        in: .capsule
+      )
       .contentShape(.capsule)
       .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.35)
-    if isMain {
-      label.foregroundStyle(Ink(isOnButton: true)).background(Ink(), in: .capsule)
-    } else {
-      label.glassEffect(.regular.interactive(), in: .capsule)
-    }
   }
 }
 
