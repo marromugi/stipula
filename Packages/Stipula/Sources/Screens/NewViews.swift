@@ -19,28 +19,31 @@ struct NewTaskView: View {
   var body: some View {
     Form {
       Group {
-        LabeledContent(words("Project")) {
-          Menu {
-            Picker(
-              words("Project"),
-              selection: .init {
-                chosen
-              } set: {
-                project = $0
-              }
-            ) {
-              ForEach(desk.projects, id: \.id) { Text($0.name).tag($0.id) }
+        Menu {
+          Picker(
+            words("Project"),
+            selection: .init {
+              chosen
+            } set: {
+              project = $0
             }
-            .pickerStyle(.inline)
-          } label: {
-            // The system's own picker keeps its size of letters.
-            HStack(spacing: 6) {
-              Text(desk.projects.first { $0.id == chosen }?.name ?? chosen)
-              Image(systemName: "chevron.up.chevron.down").accessibilityHidden(true)
-            }
-            .letters(.row)
+          ) {
+            ForEach(desk.projects, id: \.id) { Text($0.name).tag($0.id) }
           }
+          .pickerStyle(.inline)
+        } label: {
+          // The system's own picker keeps its size of letters.
+          HStack(spacing: 6) {
+            Text(words("Project"))
+            Spacer()
+            Text(desk.projects.first { $0.id == chosen }?.name ?? chosen)
+            Image(systemName: "chevron.up.chevron.down").accessibilityHidden(true)
+          }
+          .letters(.row)
+          .frame(maxWidth: .infinity, minHeight: 44)
+          .contentShape(.rect)
         }
+        .listRowInsets(.vertical, 0)
         TextField(words("Title"), text: $title, prompt: .quiet(words("Title")))
         Paragraphs(
           prompt: words("What you want, and what done looks like"), text: $text, lines: 5)
@@ -119,6 +122,9 @@ private struct Sending: ViewModifier {
             Text(trouble.advice).foregroundStyle(Quiet())
           }
           .letters(.label).multilineTextAlignment(.center).padding()
+          .frame(maxWidth: .infinity)
+          .card()
+          .padding(.horizontal, 16).padding(.bottom, 8)
         }
       }
       .onAppear { desk.dismissTrouble() }
