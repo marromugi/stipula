@@ -126,6 +126,11 @@ package final class Desk {
       try await server.answer(question, words)
       // It is answered, whether or not the read after this works. Older reads don't know that.
       questions.removeAll { $0.id == question.id }
+      if !questions.contains(where: { $0.task == question.task }),
+        let asked = tasks.firstIndex(where: { $0.task.id == question.task })
+      {
+        tasks[asked].isAsked = false
+      }
       shownRead = lastRead
     }
   }

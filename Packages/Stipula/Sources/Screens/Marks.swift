@@ -212,7 +212,6 @@ private struct Tile<Content: View>: View {
         paint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.primary.opacity(0.14)),
         in: .rect(cornerRadius: size * 0.31)
       )
-      .accessibilityHidden(true)
   }
 }
 
@@ -240,6 +239,8 @@ struct ProjectMark: View {
         Text(name.prefix(1)).font(.system(size: size * 0.5))
       }
     }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(name)
   }
 }
 
@@ -249,5 +250,6 @@ struct KindMark: View {
 
   var body: some View {
     Tile(paint: kind?.color.paint, size: 32) { Icon(kind?.glyph ?? .words, size: 20) }
+      .accessibilityHidden(true)
   }
 }

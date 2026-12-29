@@ -72,7 +72,10 @@ struct WaitingView: View {
   @ViewBuilder private var asked: some View {
     // First, as they are gone after some minutes.
     ForEach(desk.asking, id: \.id) { AskingCard(asking: $0, desk: desk) }
-    if let first = desk.questions.first { FirstQuestion(question: first, desk: desk) }
+    if let first = desk.questions.first {
+      // What was typed or pressed for one question must not go to the next.
+      FirstQuestion(question: first, desk: desk).id(first.id)
+    }
     let others = Array(desk.questions.dropFirst())
     if !others.isEmpty {
       Rows(items: others, id: \.id) { question in

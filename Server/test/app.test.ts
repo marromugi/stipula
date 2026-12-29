@@ -103,14 +103,20 @@ it("adds projects and tasks, and lists them", async () => {
 
 it("keeps how a project looks, without a word in the history", async () => {
   await start();
+  await send("POST", "/v1/projects", { id: "other", name: "Another" });
   const before = await store.history();
   const look = { icon: "coffee-bean", color: "orange" };
   expect(await send("PUT", "/v1/projects/app/look", look)).toEqual([204]);
   expect(await send("GET", "/v1/projects")).toEqual([
     200,
-    { projects: [{ id: "app", name: "App", look }] },
+    {
+      projects: [
+        { id: "app", name: "App", look },
+        { id: "other", name: "Another" },
+      ],
+    },
   ]);
-  expect(await send("PUT", "/v1/projects/other/look", look)).toEqual([404, { code: "notFound" }]);
+  expect(await send("PUT", "/v1/projects/none/look", look)).toEqual([404, { code: "notFound" }]);
   for (const wrong of [{ icon: "leaf" }, { ...look, color: "brown" }, { ...look, icon: "../a" }])
     expect(await send("PUT", "/v1/projects/app/look", wrong)).toEqual([400, { code: "invalid" }]);
   expect(await store.history()).toEqual(before);

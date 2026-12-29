@@ -32,7 +32,8 @@ package nonisolated indirect enum Block: Equatable, Sendable {
 
   /// The first line of a text without its marks, to stand under a title.
   package static func firstLine(of text: String) -> String? {
-    read(text).lazy.compactMap(\.firstLine).first
+    // A list asks for many at once, and what comes later never matters.
+    read(String(text.prefix(1000))).lazy.compactMap(\.firstLine).first
   }
   private var firstLine: String? {
     switch self {

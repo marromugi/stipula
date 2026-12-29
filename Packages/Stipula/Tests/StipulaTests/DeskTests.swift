@@ -233,6 +233,25 @@ struct DeskTests {
     await desk.refresh()
     #expect(desk.unread == .offline)
   }
+  @Test func `tells on its sheet that a look was not saved`() async {
+    let made = MadeUpServer()
+    let desk = await read(made)
+    made.fail("PUT /v1/projects/app/look")
+    #expect(await desk.set(ProjectLook(icon: "house", color: .blue), of: "app") == false)
+    #expect(desk.unadded == .offline && desk.trouble == nil)
+  }
+  @Test func `no longer holds a task whose last question was answered`() async throws {
+    let made = MadeUpServer([
+      "GET /v1/questions": (200, #"{"questions":[\#(open)]}"#),
+      "GET /v1/tasks": (200, #"{"tasks":[\#(task)]}"#),
+      "PUT /v1/questions/7/answer": (200, #"{"decision":1}"#),
+    ])
+    let desk = await read(made)
+    let question = try #require(desk.questions.first)
+    made.fail("GET /v1/tasks")
+    #expect(await desk.answer(question, "This"))
+    #expect(desk.unread == .offline && desk.tasks.map(\.isAsked) == [false])
+  }
   @Test func `signs out when a change or an open task is refused`() async {
     let made = MadeUpServer([
       "POST /v1/tasks/app-1/drop": (401, #"{"code":"signedOut"}"#),

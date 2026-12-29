@@ -28,7 +28,7 @@ struct LookView: View {
   var body: some View {
     ScrollView {
       VStack(spacing: 16) {
-        ProjectMark(name: project.name, look: look, size: 96)
+        ProjectMark(name: project.name, look: look, size: 96).accessibilityHidden(true)
         Text(project.name).letters(.question)
         colors
         HStack(spacing: 10) {

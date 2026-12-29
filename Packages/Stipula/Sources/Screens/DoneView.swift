@@ -141,7 +141,6 @@ struct FinishedList: View {
         }
       }
       .buttonStyle(.plain)
-      .accessibilityHint(desk.project(of: task.id)?.name ?? "")
     }
   }
 

@@ -104,7 +104,7 @@ struct TaskView: View {
   private func name(of reading: TaskReading) -> some View {
     let project = desk.project(of: reading.task.id)
     return HStack(alignment: .top, spacing: 14) {
-      ProjectMark(project)
+      ProjectMark(project).accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 6) {
         Text(reading.task.title).letters(.title).lineSpacing(3)
           .fixedSize(horizontal: false, vertical: true)
@@ -134,7 +134,7 @@ struct TaskView: View {
         let note = reading.note
         HStack(alignment: .firstTextBaseline, spacing: 12) {
           Text(
-            note.flatMap { Block.firstLine(of: $0.words) }
+            note.map { Block.firstLine(of: $0.words) ?? $0.words }
               ?? words("It has not said yet what it does.")
           )
           .lineLimit(2)

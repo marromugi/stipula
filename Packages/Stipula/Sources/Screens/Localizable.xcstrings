@@ -1574,13 +1574,13 @@
         }
       }
     },
-    "No open tasks": {
+    "Nothing can be started": {
       "extractionState": "manual",
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "タスクはありません"
+            "value": "できることはありません"
           }
         }
       }

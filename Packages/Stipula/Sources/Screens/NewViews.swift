@@ -116,7 +116,8 @@ private struct Sending: ViewModifier {
       .letters(.row)
       .mistBehind(.none)
       .safeAreaInset(edge: .bottom) {
-        if let trouble = desk.unadded {
+        // The alert of the screen under a sheet does not show.
+        if let trouble = desk.unadded ?? desk.trouble {
           VStack(spacing: 2) {
             Text(trouble.title)
             Text(trouble.advice).foregroundStyle(Quiet())

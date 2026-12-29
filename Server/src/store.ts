@@ -614,7 +614,7 @@ export class TaskStore extends DurableObject {
       "decision IS NULL AND (SELECT state FROM tasks WHERE id = task) IN ('proposed', 'ready')",
     );
   }
-  /** Everything that was done to the projects and their tasks. */
+  /** Everything that was done to the projects and their tasks, but for how a project looks. */
   history(after = 0, most = 1000): Event[] {
     return this.eventsWhere(
       "seq IN (SELECT seq FROM events WHERE seq > ? ORDER BY seq LIMIT ?)",

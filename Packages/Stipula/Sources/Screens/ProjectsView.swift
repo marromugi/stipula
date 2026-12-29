@@ -73,7 +73,7 @@ private struct ProjectBox: View {
     NavigationLink(value: Screen.project(project.id)) {
       VStack(alignment: .leading) {
         HStack(alignment: .top) {
-          ProjectMark(project, size: 42)
+          ProjectMark(project, size: 42).accessibilityHidden(true)
           Spacer(minLength: 0)
           if startable > 0 {
             Text(verbatim: "\(startable)").letters(.label).foregroundStyle(Quiet())
@@ -139,7 +139,7 @@ struct ProjectView: View {
         if !questions.isEmpty {
           Rows(items: questions, id: \.id) { question in
             NavigationLink(value: Screen.task(question.task)) {
-              Row(title: question.words, end: .chevron) {
+              Row(title: question.words, caption: desk.title(of: question.task), end: .chevron) {
                 Dot(meaning: .waiting).frame(width: 32)
               }
             }
@@ -156,7 +156,7 @@ struct ProjectView: View {
         isChoosingLook = true
       } label: {
         HStack(spacing: 9) {
-          ProjectMark(project, size: 26)
+          ProjectMark(project, size: 26).accessibilityHidden(true)
           Text(project?.name ?? id).letters(.question).lineLimit(1)
         }
         .frame(minHeight: 44)
@@ -191,8 +191,11 @@ struct ProjectView: View {
   @ViewBuilder private func parts(of project: Project) -> some View {
     let started = desk.tasks(in: project, .started)
     let proposed = desk.tasks(in: project, .proposed)
-    let startable = desk.tasks(in: project, .startable)
-    let waiting = desk.tasks(in: project, .waiting)
+    let held = desk.tasks(in: project, .waiting)
+    // What it waits for will never be done, so it needs the person.
+    let stuck = held.filter { $0.waits.contains(where: \.isBroken) }
+    let waiting = held.filter { !$0.waits.contains(where: \.isBroken) }
+    let startable = stuck + desk.tasks(in: project, .startable)
     Tabs(
       items: [
         .init(
@@ -223,7 +226,7 @@ struct ProjectView: View {
       }
     case .startable:
       if startable.isEmpty && waiting.isEmpty {
-        nothing(words("No open tasks"), words("Add a task for an agent to start on."))
+        nothing(words("Nothing can be started"), words("Add a task for an agent to start on."))
       }
       if !startable.isEmpty { TaskList(tasks: startable, desk: desk) }
       if !waiting.isEmpty {

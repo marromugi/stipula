@@ -198,11 +198,13 @@ it("tells the developer's words from the session's own", async () => {
   expect(await propose({})).toMatchObject({ task: "app-2", state: "proposed" });
   expect(await propose({ quote: "do it" })).toMatchObject({ state: "ready" });
   expect(await propose({ parent: "app-1" })).toMatchObject({ state: "ready" });
-  await propose({ kind: "study" });
-  expect((await store.readTask("app-5"))?.task).toMatchObject({ kind: "study" });
+  for (const [index, kind] of ["add", "fix", "polish", "study"].entries()) {
+    await propose({ kind });
+    expect((await store.readTask(`app-${index + 5}`))?.task).toMatchObject({ kind });
+  }
   expect((await store.readTask("app-2"))?.task).toMatchObject({ kind: null });
   const { project: _, ...words } = found;
-  expect((await store.history()).slice(-4, -1)).toMatchObject([
+  expect((await store.history()).slice(-7, -4)).toMatchObject([
     { writer: "session:first", detail: { ...words, state: "proposed" } },
     { writer: "session:first", detail: { ...words, quote: "do it" } },
     { writer: "session:first", detail: { ...words, parent: "app-1" } },
