@@ -8,6 +8,11 @@ package nonisolated struct Token: Equatable, Sendable {
   package fileprivate(set) var text: String
   package let kind: Kind
 
+  package init(text: String, kind: Kind) {
+    self.text = text
+    self.kind = kind
+  }
+
   /// Reads the spans that highlight.js puts around the letters of a code. Nil when what is
   /// between them isn't that code, so that a color never changes what is shown.
   package static func read(_ html: String, of code: String) -> [Token]? {
@@ -39,6 +44,43 @@ package nonisolated struct Token: Equatable, Sendable {
 }
 
 extension [Token] {
+  /// In pages whose lines, times the letters of the longest, are at most so many. A longer line is
+  /// a page alone. The break between two pages is in neither.
+  package nonisolated func pages(within most: Int) -> [[Token]] {
+    var heights: [Int] = []
+    var longest = 0
+    let lines = map(\.text).joined()
+      .split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+    for length in lines.map(\.count) {
+      longest = Swift.max(longest, length)
+      if let height = heights.last, (height + 1) * longest <= most {
+        heights[heights.count - 1] += 1
+      } else {
+        heights.append(1)
+        longest = length
+      }
+    }
+
+    var pages: [[Token]] = [[]]
+    var line = 1
+    for token in self {
+      let text = token.text
+      var start = text.startIndex
+      for index in text.indices where text[index].isNewline {
+        if line < heights[pages.count - 1] {
+          line += 1
+          continue
+        }
+        pages[pages.count - 1].append(Token(text: String(text[start..<index]), kind: token.kind))
+        pages.append([])
+        line = 1
+        start = text.index(after: index)
+      }
+      pages[pages.count - 1].append(Token(text: String(text[start...]), kind: token.kind))
+    }
+    return pages.map { $0.filter { !$0.text.isEmpty } }
+  }
+
   /// highlight.js may part the `1` of `1️⃣` from the rest of it, and in two colors it isn't drawn
   /// as one. So what belongs to the letter before goes with that.
   fileprivate nonisolated mutating func add(_ text: String, as kind: Token.Kind) {
