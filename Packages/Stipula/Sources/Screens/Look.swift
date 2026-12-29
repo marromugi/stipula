@@ -141,6 +141,7 @@ private struct Light: Animatable, Equatable {
 /// Slow mist behind a screen.
 private struct Backdrop: View {
   let tone: Tone
+  let isBehindWords: Bool
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
   @Environment(\.scenePhase) private var scenePhase
@@ -161,13 +162,19 @@ private struct Backdrop: View {
       }
       .animation(.easeInOut(duration: 1.2), value: tone)
     }
-    // Thin where the lists are, so that it doesn't show between their lines.
+    // Thin where the lists are, so that it doesn't show between their lines, and thinner still
+    // where words lie right on it.
     .mask {
       LinearGradient(
-        stops: [
-          .init(color: .black, location: 0.3), .init(color: .black.opacity(0.3), location: 0.62),
-          .init(color: .black.opacity(0.14), location: 1),
-        ], startPoint: .top, endPoint: .bottom)
+        stops: isBehindWords
+          ? [
+            .init(color: .black, location: 0.17), .init(color: .black.opacity(0.2), location: 0.33),
+            .init(color: .black.opacity(0.1), location: 1),
+          ]
+          : [
+            .init(color: .black, location: 0.3), .init(color: .black.opacity(0.3), location: 0.62),
+            .init(color: .black.opacity(0.14), location: 1),
+          ], startPoint: .top, endPoint: .bottom)
     }
     .background(isDark ? .black : .white)
     .ignoresSafeArea()
@@ -203,10 +210,10 @@ private struct Mist: View, Animatable {
 }
 
 extension View {
-  func mistBehind(_ tone: Tone) -> some View {
+  func mistBehind(_ tone: Tone, isBehindWords: Bool = false) -> some View {
     scrollContentBackground(.hidden)
       .scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
-      .background { Backdrop(tone: tone) }
+      .background { Backdrop(tone: tone, isBehindWords: isBehindWords) }
   }
 }
 
@@ -247,6 +254,8 @@ extension View {
 /// What a tab, or a screen opened from one, is made of: cards under each other, over the mist.
 struct Cards<Content: View>: View {
   let tone: Tone
+  /// Whether long words stand on no card.
+  var isBare = false
   @ViewBuilder let content: Content
 
   var body: some View {
@@ -255,7 +264,7 @@ struct Cards<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16).padding(.vertical, 8)
     }
-    .mistBehind(tone)
+    .mistBehind(tone, isBehindWords: isBare)
   }
 }
 
