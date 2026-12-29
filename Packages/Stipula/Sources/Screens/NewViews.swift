@@ -129,11 +129,12 @@ private struct Sending: ViewModifier {
         }
       }
       .onAppear { desk.dismissTrouble() }
-      // What it told is not told again by the screen under it.
-      .onDisappear { desk.dismissTrouble() }
+      // Only here is it told that this failed.
+      .interactiveDismissDisabled(desk.busy.contains(.adding))
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           Button(words("Cancel"), systemImage: "xmark", role: .cancel) { dismiss() }
+            .disabled(desk.busy.contains(.adding))
         }
         ToolbarItem(placement: .confirmationAction) {
           Button(title, systemImage: "checkmark") {
