@@ -30,7 +30,7 @@ private struct BlockView: View {
     switch block {
     case .heading(let level, let pieces):
       Text(AttributedString(pieces))
-        .font((level < 3 ? Font.callout : .subheadline).weight(.semibold))
+        .letters(level < 3 ? .question : .row)
         .padding(.top, 4)
         .accessibilityAddTraits(.isHeader)
     case .paragraph(let pieces): Text(AttributedString(pieces))

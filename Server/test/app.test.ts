@@ -54,10 +54,11 @@ it("does nothing for anyone but the developer, on any path", async () => {
       Object.keys(methods).map((method) => ({ method: method.toUpperCase(), path })),
     )
     .filter(({ path }) => path !== "/v1/sessions");
-  expect(all).toHaveLength(18);
+  expect(all).toHaveLength(19);
   for (const { method, path } of all) {
     const at = path
       .replace("{task}", "app-1")
+      .replace("{project}", "app")
       .replace("{question}", "1")
       .replace("{wait}", "1")
       .replace("{connection}", "1");
@@ -98,6 +99,29 @@ it("adds projects and tasks, and lists them", async () => {
     },
   ]);
   expect(await send("GET", "/v1/tasks?project=other")).toEqual([200, { tasks: [] }]);
+});
+
+it("keeps how a project looks, without a word in the history", async () => {
+  await start();
+  const before = await store.history();
+  const look = { icon: "coffee-bean", color: "orange" };
+  expect(await send("PUT", "/v1/projects/app/look", look)).toEqual([204]);
+  expect(await send("GET", "/v1/projects")).toEqual([
+    200,
+    { projects: [{ id: "app", name: "App", look }] },
+  ]);
+  expect(await send("PUT", "/v1/projects/other/look", look)).toEqual([404, { code: "notFound" }]);
+  for (const wrong of [{ icon: "leaf" }, { ...look, color: "brown" }, { ...look, icon: "../a" }])
+    expect(await send("PUT", "/v1/projects/app/look", wrong)).toEqual([400, { code: "invalid" }]);
+  expect(await store.history()).toEqual(before);
+});
+
+it("says what sort of work a task is, when its session did", async () => {
+  await start();
+  await store.proposeTask("first", { project: "app", ...words, kind: "fix" });
+  const [, list] = await send("GET", "/v1/tasks");
+  expect(list).toMatchObject({ tasks: [{ task: { id: "app-1" } }, { task: { kind: "fix" } }] });
+  expect(JSON.stringify(list).match(/"kind"/g)).toHaveLength(1);
 });
 
 it("changes a task from the version that was seen, and ends it", async () => {

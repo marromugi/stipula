@@ -97,18 +97,4 @@ extension TaskReading {
     past.take(history)
     return past.notes[task.id]
   }
-
-  /// What its sessions decided and noted after the event `seq`, the newest first.
-  package func news(after seq: Int) -> [Event] {
-    let standing = Set(decisions.map(\.id))
-    return history.reversed().filter { event in
-      guard event.seq > seq else { return false }
-      return switch event {
-      case .noted(let event): event.writer != "developer"
-      case .decided(let event):
-        event.writer != "developer" && standing.contains(event.detail.decision)
-      default: false
-      }
-    }
-  }
 }

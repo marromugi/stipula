@@ -19,7 +19,7 @@ package final class Desk {
   package private(set) var unreadPast: Trouble?
   /// Why something the person did didn't happen, until they have seen it.
   package private(set) var trouble: Trouble?
-  /// The same for what is being added, told on the sheet it is typed in.
+  /// The same for what is sent from a sheet, told on that sheet.
   package private(set) var unadded: Trouble?
   /// What is under way, so that it isn't asked twice.
   package private(set) var busy: Set<Matter> = []
@@ -135,8 +135,11 @@ package final class Desk {
   package func drop(_ task: String) async {
     await act(.task(task)) { () throws(Trouble) in try await server.drop(task) }
   }
-  package func add(_ project: Project) async -> Bool {
+  package func add(_ project: ProjectInput) async -> Bool {
     await act(.adding) { () throws(Trouble) in try await server.add(project) }
+  }
+  package func set(_ look: ProjectLook, of project: String) async -> Bool {
+    await act(.adding) { () throws(Trouble) in try await server.set(look, of: project) }
   }
   package func addTask(to project: String, title: String, words: String) async -> Bool {
     await act(.adding) { () throws(Trouble) in

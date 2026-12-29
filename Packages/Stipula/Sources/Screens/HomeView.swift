@@ -159,8 +159,8 @@ private struct PlacesBar: View {
       HStack(spacing: 7) {
         Icon(place.glyph)
           .foregroundStyle(
-            place == .done ? AnyShapeStyle(Meaning.finished) : AnyShapeStyle(.primary))
-        if isOpen { Text(place.title).font(.footnote.weight(.semibold)).lineLimit(1) }
+            place == .done ? AnyShapeStyle(Paint.finished) : AnyShapeStyle(.primary))
+        if isOpen { Text(place.title).letters(.label).lineLimit(1) }
       }
       .padding(.horizontal, 15).frame(minHeight: 44)
       .background(.primary.opacity(isOpen ? 0.16 : 0), in: .capsule)
@@ -206,7 +206,7 @@ struct UnreadLabel: View {
   var body: some View {
     if let trouble = desk.unread ?? (needsPast ? desk.unreadPast : nil) {
       Label(trouble.title, systemImage: "wifi.exclamationmark")
-        .font(.footnote).foregroundStyle(Quiet())
+        .letters(.label).foregroundStyle(Quiet())
         .padding(.horizontal, 8)
     }
   }
@@ -238,11 +238,11 @@ struct Notice: View {
 
   var body: some View {
     VStack(spacing: 8) {
-      Text(title).font(.callout.weight(.semibold))
-      if let advice { Text(advice).font(.footnote).foregroundStyle(Quiet()) }
+      Text(title).letters(.question)
+      if let advice { Text(advice).letters(.label).foregroundStyle(Quiet()) }
       if let tryAgain {
         Button(words("Try again")) { Task { await tryAgain() } }
-          .buttonStyle(.glass).font(.footnote.weight(.semibold)).padding(.top, 8)
+          .buttonStyle(.glass).letters(.label).padding(.top, 8)
       }
     }
     .multilineTextAlignment(.center)

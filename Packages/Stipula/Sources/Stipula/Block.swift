@@ -29,6 +29,20 @@ package nonisolated indirect enum Block: Equatable, Sendable {
     let document = Document(parsing: text.markedForReading(), options: .disableSmartOpts)
     return Reader(lines: lines).blocks(in: document, depth: 0)
   }
+
+  /// The first line of a text without its marks, to stand under a title.
+  package static func firstLine(of text: String) -> String? {
+    read(text).lazy.compactMap(\.firstLine).first
+  }
+  private var firstLine: String? {
+    switch self {
+    case .heading(_, let pieces), .paragraph(let pieces):
+      pieces.map(\.text).joined().split(whereSeparator: \.isNewline).first.map(String.init)
+    case .list(let items): items.lazy.flatMap(\.blocks).compactMap(\.firstLine).first
+    case .quote(let blocks): blocks.lazy.compactMap(\.firstLine).first
+    case .code, .rule: nil
+    }
+  }
 }
 
 /// Some letters that are set the same way.

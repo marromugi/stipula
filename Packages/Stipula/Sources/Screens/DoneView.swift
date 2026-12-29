@@ -21,13 +21,13 @@ struct DoneView: View {
       calendar.startOfDay(for: Date(milliseconds: $0.at))
     }
     let shown = days.reversed().filter { finished[$0] != nil && (only == nil || only == $0) }
-    Cards(desk: desk) {
+    Cards(tone: .finished) {
       ScreenTitle(title: Place.done.title) {
         Button {
           isChoosing = true
         } label: {
           Text(lastDay.formatted(.dateTime.month(.wide)))
-            .font(.footnote.weight(.semibold))
+            .letters(.label)
             .padding(.horizontal, 18).frame(minHeight: 44)
             .contentShape(.capsule)
             .glassEffect(.regular.interactive(), in: .capsule)
@@ -44,10 +44,10 @@ struct DoneView: View {
         }
       }
       .padding(5)
-      .card(26)
+      .card()
       ForEach(shown, id: \.self) { day in
         let tasks = finished[day] ?? []
-        Heading(title: Self.name(of: day), count: tasks.count)
+        Heading(title: Self.name(of: day))
         FinishedList(tasks: tasks, desk: desk)
       }
       if shown.isEmpty {
@@ -78,7 +78,7 @@ struct DoneView: View {
       )
       .datePickerStyle(.graphical).labelsHidden()
       .padding()
-      .tint(Meaning.finished)
+      .tint(Paint.finished)
       .presentationDetents([.medium])
     }
     .refreshable { await desk.refresh() }
@@ -103,13 +103,13 @@ private struct DayButton: View {
   var body: some View {
     Button(action: choose) {
       VStack(spacing: 4) {
-        Text(day.formatted(.dateTime.weekday(.abbreviated))).font(.caption2)
+        Text(day.formatted(.dateTime.weekday(.abbreviated))).letters(.caption)
         Text(verbatim: "\(calendar.component(.day, from: day))")
-          .font(.subheadline.weight(.semibold))
+          .letters(.row)
         HStack(spacing: 2) {
           // More would not fit, and need no counting.
           ForEach(0..<min(count, 4), id: \.self) { _ in
-            Circle().fill(Meaning.finished).frame(width: 5, height: 5)
+            Circle().fill(Paint.finished).frame(width: 5, height: 5)
           }
         }
         .frame(height: 5)
@@ -130,32 +130,25 @@ private struct DayButton: View {
 struct FinishedList: View {
   let tasks: [Past.Finished]
   let desk: Desk
+  /// Where no day stands over them.
+  var saysDay = false
 
   var body: some View {
-    VStack(spacing: 0) {
-      ForEach(tasks) { task in
-        if task.id != tasks.first?.id { Divider().padding(.horizontal, 18) }
-        NavigationLink(value: Screen.task(task.id)) {
-          HStack(spacing: 12) {
-            Icon(.done, size: 21).foregroundStyle(Meaning.finished)
-            VStack(alignment: .leading, spacing: 1) {
-              Text(task.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-              Text(caption(of: task)).font(.caption).foregroundStyle(Quiet())
-            }
-            Spacer(minLength: 0)
-          }
-          .multilineTextAlignment(.leading)
-          .padding(.horizontal, 18).padding(.vertical, 11)
-          .contentShape(.rect)
+    Rows(items: tasks, id: \.id) { task in
+      NavigationLink(value: Screen.task(task.id)) {
+        Row(title: task.title) {
+          ProjectMark(desk.project(of: task.id))
+        } end: {
+          Text(time(of: task)).fixedSize()
         }
-        .buttonStyle(.plain)
       }
+      .buttonStyle(.plain)
+      .accessibilityHint(desk.project(of: task.id)?.name ?? "")
     }
-    .card()
   }
 
-  private func caption(of task: Past.Finished) -> String {
-    let time = Date(milliseconds: task.at).formatted(date: .omitted, time: .shortened)
-    return [desk.project(of: task.id)?.name, time].compactMap(\.self).joined(separator: " · ")
+  private func time(of task: Past.Finished) -> String {
+    let date = Date(milliseconds: task.at)
+    return saysDay ? date.stamp : date.formatted(date: .omitted, time: .shortened)
   }
 }

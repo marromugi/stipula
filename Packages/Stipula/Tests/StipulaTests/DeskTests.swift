@@ -112,22 +112,25 @@ struct DeskTests {
     await desk.accept("app-1")
     await desk.drop("app-2")
     _ = await desk.answer(question, "This")
-    _ = await desk.add(Project(id: "app", name: "App"))
+    _ = await desk.add(ProjectInput(id: "app", name: "App"))
     _ = await desk.addTask(to: "app", title: "A title", words: "Some words")
+    _ = await desk.set(ProjectLook(icon: "leaf", color: .green), of: "app")
     let sent = made.asked.filter { !$0.line.hasPrefix("GET") }
     #expect(
       sent.map(\.line) == [
         "POST /v1/connections/a1/allow", "POST /v1/connections/a1/refuse",
         "DELETE /v1/connections/c1", "POST /v1/tasks/app-1/accept", "POST /v1/tasks/app-2/drop",
         "PUT /v1/questions/7/answer", "POST /v1/projects", "POST /v1/tasks",
+        "PUT /v1/projects/app/look",
       ])
-    let bodies = try sent.suffix(3).map {
+    let bodies = try sent.suffix(4).map {
       try JSONDecoder().decode([String: String].self, from: Data($0.body.utf8))
     }
     #expect(
       bodies == [
         ["what": "This"], ["id": "app", "name": "App"],
         ["project": "app", "title": "A title", "words": "Some words"],
+        ["icon": "leaf", "color": "green"],
       ])
   }
   @Test(arguments: [

@@ -19,6 +19,9 @@ package protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v1/projects`.
     /// - Remark: Generated from `#/paths//v1/projects/post(addProject)`.
     func addProject(_ input: Operations.AddProject.Input) async throws -> Operations.AddProject.Output
+    /// - Remark: HTTP `PUT /v1/projects/{project}/look`.
+    /// - Remark: Generated from `#/paths//v1/projects/{project}/look/put(setProjectLook)`.
+    func setProjectLook(_ input: Operations.SetProjectLook.Input) async throws -> Operations.SetProjectLook.Output
     /// - Remark: HTTP `GET /v1/tasks`.
     /// - Remark: Generated from `#/paths//v1/tasks/get(listTasks)`.
     func listTasks(_ input: Operations.ListTasks.Input) async throws -> Operations.ListTasks.Output
@@ -102,6 +105,19 @@ extension APIProtocol {
         body: Operations.AddProject.Input.Body
     ) async throws -> Operations.AddProject.Output {
         try await addProject(Operations.AddProject.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// - Remark: HTTP `PUT /v1/projects/{project}/look`.
+    /// - Remark: Generated from `#/paths//v1/projects/{project}/look/put(setProjectLook)`.
+    package func setProjectLook(
+        path: Operations.SetProjectLook.Input.Path,
+        headers: Operations.SetProjectLook.Input.Headers = .init(),
+        body: Operations.SetProjectLook.Input.Body
+    ) async throws -> Operations.SetProjectLook.Output {
+        try await setProjectLook(Operations.SetProjectLook.Input(
+            path: path,
             headers: headers,
             body: body
         ))

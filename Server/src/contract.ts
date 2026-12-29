@@ -66,10 +66,24 @@ export const TaskId = z
   .string()
   .regex(/^[a-z][a-z0-9]{0,19}-[1-9]\d{0,8}$/)
   .openapi({ example: "app-1" });
-export const Project = z.object({ id: ProjectId, name: line }).openapi("Project");
+export const ProjectLook = z
+  .object({
+    icon: z
+      .string()
+      .regex(/^[a-z][a-z0-9-]{0,39}$/)
+      .openapi({ description: "The name of an image in the app", example: "leaf" }),
+    color: z.enum(["red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"]),
+  })
+  .openapi("ProjectLook", { description: "What tells a project from the others at a glance" });
+const project = { id: ProjectId, name: line };
+export const ProjectInput = z.object(project).openapi("ProjectInput");
+const Project = z.object({ ...project, look: ProjectLook.optional() }).openapi("Project");
 export const Projects = z.object({ projects: z.array(Project) }).openapi("Projects");
 
 const TaskState = z.enum(["proposed", "ready", "done", "dropped"]).openapi("TaskState");
+const Kind = z
+  .enum(["add", "fix", "polish", "study"])
+  .openapi("Kind", { description: "What sort of work it is, as the session that wrote it says" });
 const Task = z
   .object({
     id: z.string(),
@@ -79,6 +93,7 @@ const Task = z
     words: z.string(),
     version: Count,
     state: TaskState,
+    kind: Kind.optional(),
   })
   .openapi("Task");
 const Holder = z

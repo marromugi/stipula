@@ -116,6 +116,58 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 300
+          },
+          "look": {
+            "$ref": "#/components/schemas/ProjectLook"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "ProjectLook": {
+        "type": "object",
+        "properties": {
+          "icon": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,39}$",
+            "description": "The name of an image in the app",
+            "example": "leaf"
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "red",
+              "orange",
+              "yellow",
+              "green",
+              "cyan",
+              "blue",
+              "purple",
+              "pink"
+            ]
+          }
+        },
+        "required": [
+          "icon",
+          "color"
+        ],
+        "description": "What tells a project from the others at a glance"
+      },
+      "ProjectInput": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]{0,19}$",
+            "description": "Stands before the number of each of its tasks",
+            "example": "app"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
           }
         },
         "required": [
@@ -192,6 +244,9 @@
           },
           "state": {
             "$ref": "#/components/schemas/TaskState"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
           }
         },
         "required": [
@@ -211,6 +266,16 @@
           "done",
           "dropped"
         ]
+      },
+      "Kind": {
+        "type": "string",
+        "enum": [
+          "add",
+          "fix",
+          "polish",
+          "study"
+        ],
+        "description": "What sort of work it is, as the session that wrote it says"
       },
       "Holder": {
         "type": "object",
@@ -1721,7 +1786,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Project"
+                "$ref": "#/components/schemas/ProjectInput"
               }
             }
           }
@@ -1752,6 +1817,95 @@
           },
           "409": {
             "description": "`taken`: another project has this id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request is over 256 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{project}/look": {
+      "put": {
+        "operationId": "setProjectLook",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]{0,19}$",
+              "description": "Stands before the number of each of its tasks",
+              "example": "app"
+            },
+            "required": true,
+            "description": "Stands before the number of each of its tasks",
+            "name": "project",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectLook"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "The request does not match this document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such thing",
             "content": {
               "application/json": {
                 "schema": {

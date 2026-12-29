@@ -11,9 +11,9 @@ struct SignInView: View {
   var body: some View {
     VStack(spacing: 24) {
       Spacer()
-      Text(words("Stipula")).font(.largeTitle.weight(.semibold))
+      Text(words("Stipula")).font(.largeTitle)
       Text(words("Answer your agents and see what they work on."))
-        .font(.subheadline)
+        .letters(.row)
         .multilineTextAlignment(.center)
         .foregroundStyle(Quiet())
       Spacer()
@@ -31,7 +31,7 @@ struct SignInView: View {
       .overlay { if account.isSigningIn { ProgressView() } }
     }
     .padding(24)
-    .mistBehind(isLit: false)
+    .mistBehind(.none)
   }
 
   private func finish(_ result: Result<ASAuthorization, any Error>) {
@@ -56,8 +56,8 @@ private struct TroubleView: View {
 
   var body: some View {
     VStack(spacing: 8) {
-      Text(trouble.title).font(.headline)
-      Text(trouble.advice).font(.subheadline).foregroundStyle(Quiet())
+      Text(trouble.title).letters(.title)
+      Text(trouble.advice).letters(.row).foregroundStyle(Quiet())
       if case .notYours(let person) = trouble {
         Text(person).font(.footnote.monospaced()).textSelection(.enabled)
         Button(words("Copy"), systemImage: "doc.on.doc") {

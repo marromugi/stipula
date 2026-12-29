@@ -159,26 +159,4 @@ struct PastTests {
     #expect(found("sort  SEED") == ["app-3", "app-2"] && found("name") == ["app-3"])
     #expect(found(" ").isEmpty && found("roots").isEmpty)
   }
-  @Test func `tells apart what is new in a task`() throws {
-    let decided = { (id: Int, writer: String, seq: Int) in
-      event(
-        seq, "decided", #"{"decision":\#(id),"what":"It","why":"So","source":"session"}"#,
-        by: writer)
-    }
-    let history = [
-      event(1, "noted", #"{"note":"Old"}"#), decided(1, "session:s1", 2),
-      decided(2, "session:s1", 3), decided(3, "developer", 4),
-      event(5, "noted", #"{"note":"New"}"#),
-      event(6, "claimed", #"{"claim":1,"touches":[]}"#),
-    ]
-    let standing = [2, 3].map {
-      #"{"id":\#($0),"task":"app-1","what":"It","why":"So","source":"session"}"#
-    }
-    let json =
-      #"{"task":{"id":"app-1","project":"app","title":"A task","words":"Do it","version":1,"state":"ready"},"waits":[],"decisions":[\#(standing.joined(separator: ","))],"questions":[],"history":[\#(history.joined(separator: ","))]}"#
-    let reading = try JSONDecoder().decode(TaskReading.self, from: Data(json.utf8))
-    #expect(reading.note == nil, "another session has taken it since")
-    #expect(reading.news(after: 0).map(\.seq) == [5, 3, 1])
-    #expect(reading.news(after: 3).map(\.seq) == [5] && reading.news(after: 5).isEmpty)
-  }
 }

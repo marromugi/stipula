@@ -1,3 +1,4 @@
+import Foundation
 import Stipula
 
 /// Where an open task stands, in the order the person cares.
@@ -14,7 +15,7 @@ enum Standing: CaseIterable {
   }
   var title: String {
     switch self {
-    case .proposed: words("Proposed by an agent")
+    case .proposed: words("Proposed")
     case .started: words("Being worked on")
     case .startable: words("Can be started")
     case .waiting: words("Not ready to start")
@@ -27,9 +28,16 @@ extension Desk {
   func project(of task: String) -> Project? {
     projects.first { task.hasPrefix("\($0.id)-") }
   }
-  /// The project and the task that a question comes from.
-  func origin(of task: String) -> String {
-    [project(of: task)?.name, title(of: task) ?? task].compactMap(\.self).joined(separator: " · ")
+  /// What a wait is on, by its title, or by its id until that is read.
+  func title(of wait: Wait) -> String? {
+    if let task = wait.onTask {
+      let name = title(of: task) ?? task
+      return wait.isBroken ? words("“\(name)” was dropped") : words("Waits for “\(name)”")
+    }
+    return wait.until.map {
+      let date = Date(milliseconds: $0).formatted(date: .abbreviated, time: .shortened)
+      return words("Waits until \(date)")
+    }
   }
   /// One that only waits for an answer is shown with its question.
   func tasks(in project: Project, _ standing: Standing) -> [OpenTask] {

@@ -13,6 +13,9 @@ package typealias Asking = Components.Schemas.Asking
 package typealias Holder = Components.Schemas.Holder
 package typealias Connection = Components.Schemas.Connection
 package typealias Project = Components.Schemas.Project
+package typealias ProjectInput = Components.Schemas.ProjectInput
+package typealias ProjectLook = Components.Schemas.ProjectLook
+package typealias Kind = Components.Schemas.Kind
 package typealias OpenTask = Components.Schemas.OpenTask
 package typealias TaskReading = Components.Schemas.TaskReading
 package typealias Decision = Components.Schemas.Decision
@@ -103,8 +106,14 @@ package struct Server {
   func projects() async throws(Trouble) -> [Project] {
     try await asked { try await client.listProjects().ok.body.json.projects }
   }
-  func add(_ project: Project) async throws(Trouble) {
+  func add(_ project: ProjectInput) async throws(Trouble) {
     try await changing { _ = try await client.addProject(body: .json(project)).noContent }
+  }
+  func set(_ look: ProjectLook, of project: String) async throws(Trouble) {
+    try await changing {
+      _ = try await client.setProjectLook(path: .init(project: project), body: .json(look))
+        .noContent
+    }
   }
   func tasks() async throws(Trouble) -> [OpenTask] {
     try await asked { try await client.listTasks().ok.body.json.tasks }

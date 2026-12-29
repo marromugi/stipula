@@ -86,4 +86,9 @@ export const MIGRATIONS = [
   ) STRICT;
   CREATE INDEX eventsOfTask ON events (task, seq);
   `,
+  `
+  ALTER TABLE projects ADD COLUMN icon TEXT;
+  ALTER TABLE projects ADD COLUMN color TEXT;
+  ALTER TABLE tasks ADD COLUMN kind TEXT;
+  `,
 ];

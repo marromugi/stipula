@@ -137,7 +137,76 @@ extension Components {
             package var id: Swift.String
             /// - Remark: Generated from `#/components/schemas/Project/name`.
             package var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Project/look`.
+            package var look: Components.Schemas.ProjectLook?
             /// Creates a new `Project`.
+            ///
+            /// - Parameters:
+            ///   - id: Stands before the number of each of its tasks
+            ///   - name:
+            ///   - look:
+            package init(
+                id: Swift.String,
+                name: Swift.String,
+                look: Components.Schemas.ProjectLook? = nil
+            ) {
+                self.id = id
+                self.name = name
+                self.look = look
+            }
+            package enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case look
+            }
+        }
+        /// What tells a project from the others at a glance
+        ///
+        /// - Remark: Generated from `#/components/schemas/ProjectLook`.
+        package struct ProjectLook: Codable, Hashable, Sendable {
+            /// The name of an image in the app
+            ///
+            /// - Remark: Generated from `#/components/schemas/ProjectLook/icon`.
+            package var icon: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ProjectLook/color`.
+            @frozen package enum ColorPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                case red = "red"
+                case orange = "orange"
+                case yellow = "yellow"
+                case green = "green"
+                case cyan = "cyan"
+                case blue = "blue"
+                case purple = "purple"
+                case pink = "pink"
+            }
+            /// - Remark: Generated from `#/components/schemas/ProjectLook/color`.
+            package var color: Components.Schemas.ProjectLook.ColorPayload
+            /// Creates a new `ProjectLook`.
+            ///
+            /// - Parameters:
+            ///   - icon: The name of an image in the app
+            ///   - color:
+            package init(
+                icon: Swift.String,
+                color: Components.Schemas.ProjectLook.ColorPayload
+            ) {
+                self.icon = icon
+                self.color = color
+            }
+            package enum CodingKeys: String, CodingKey {
+                case icon
+                case color
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ProjectInput`.
+        package struct ProjectInput: Codable, Hashable, Sendable {
+            /// Stands before the number of each of its tasks
+            ///
+            /// - Remark: Generated from `#/components/schemas/ProjectInput/id`.
+            package var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ProjectInput/name`.
+            package var name: Swift.String
+            /// Creates a new `ProjectInput`.
             ///
             /// - Parameters:
             ///   - id: Stands before the number of each of its tasks
@@ -230,6 +299,8 @@ extension Components {
             package var version: Swift.Int
             /// - Remark: Generated from `#/components/schemas/Task/state`.
             package var state: Components.Schemas.TaskState
+            /// - Remark: Generated from `#/components/schemas/Task/kind`.
+            package var kind: Components.Schemas.Kind?
             /// Creates a new `Task`.
             ///
             /// - Parameters:
@@ -240,6 +311,7 @@ extension Components {
             ///   - words:
             ///   - version:
             ///   - state:
+            ///   - kind:
             package init(
                 id: Swift.String,
                 project: Swift.String,
@@ -247,7 +319,8 @@ extension Components {
                 title: Swift.String,
                 words: Swift.String,
                 version: Swift.Int,
-                state: Components.Schemas.TaskState
+                state: Components.Schemas.TaskState,
+                kind: Components.Schemas.Kind? = nil
             ) {
                 self.id = id
                 self.project = project
@@ -256,6 +329,7 @@ extension Components {
                 self.words = words
                 self.version = version
                 self.state = state
+                self.kind = kind
             }
             package enum CodingKeys: String, CodingKey {
                 case id
@@ -265,6 +339,7 @@ extension Components {
                 case words
                 case version
                 case state
+                case kind
             }
         }
         /// - Remark: Generated from `#/components/schemas/TaskState`.
@@ -273,6 +348,15 @@ extension Components {
             case ready = "ready"
             case done = "done"
             case dropped = "dropped"
+        }
+        /// What sort of work it is, as the session that wrote it says
+        ///
+        /// - Remark: Generated from `#/components/schemas/Kind`.
+        @frozen package enum Kind: String, Codable, Hashable, Sendable, CaseIterable {
+            case add = "add"
+            case fix = "fix"
+            case polish = "polish"
+            case study = "study"
         }
         /// The session at work on a task
         ///

@@ -6,37 +6,31 @@ struct ProjectsView: View {
   let desk: Desk
   @State private var isAdding = false
 
-  private var asked: [Project] { desk.projects.filter { !desk.questions(in: $0).isEmpty } }
-  private var others: [Project] { desk.projects.filter { desk.questions(in: $0).isEmpty } }
-
   var body: some View {
-    Cards(desk: desk) {
+    let asked = desk.projects.filter { !desk.questions(in: $0).isEmpty }
+    let others = desk.projects.filter { desk.questions(in: $0).isEmpty }
+    Cards(tone: .none) {
       ScreenTitle(title: Place.projects.title) {
         NavigationLink(value: Screen.agents) { RoundLabel(glyph: .agent) }
           .accessibilityLabel(words("Agents"))
-        Button {
-          isAdding = true
-        } label: {
-          RoundLabel(glyph: .add)
-        }
-        .accessibilityLabel(words("New project"))
-        .disabled(!desk.isRead)
       }
-      .buttonStyle(.plain)
       if desk.projects.isEmpty {
         NothingView(
           desk: desk, title: words("No projects"),
           advice: words("Add a project, then a task for an agent to start on.")
         )
-        .frame(maxWidth: .infinity, minHeight: 420)
+        .frame(maxWidth: .infinity, minHeight: 260)
       } else {
         UnreadLabel(desk: desk)
-        ForEach(asked, id: \.id) { ProjectBox(project: $0, desk: desk) }
+      }
+      if desk.isRead {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
-          ForEach(others, id: \.id) { ProjectBox(project: $0, desk: desk) }
+          ForEach(asked + others, id: \.id) { ProjectBox(project: $0, desk: desk) }
+          addBox
         }
       }
     }
+    .buttonStyle(.plain)
     .placesBar(desk)
     .opensScreens(desk)
     .navigationTitle(Place.projects.title)
@@ -47,6 +41,26 @@ struct ProjectsView: View {
       NavigationStack { NewProjectView(desk: desk) }.tint(.primary)
     }
     .refreshable { await desk.refresh() }
+  }
+
+  private var addBox: some View {
+    Button {
+      isAdding = true
+    } label: {
+      VStack(alignment: .leading) {
+        Icon(.add, size: 20).frame(width: 42, height: 42)
+        Spacer(minLength: 12)
+        Text(words("New project")).letters(.row)
+      }
+      .foregroundStyle(Quiet())
+      .padding(16)
+      .frame(maxWidth: .infinity, minHeight: 126, alignment: .leading)
+      .contentShape(.rect)
+      .overlay {
+        RoundedRectangle(cornerRadius: 28)
+          .strokeBorder(.primary.opacity(0.3), style: .init(lineWidth: 1.5, dash: [5, 5]))
+      }
+    }
   }
 }
 
@@ -59,142 +73,194 @@ private struct ProjectBox: View {
     NavigationLink(value: Screen.project(project.id)) {
       VStack(alignment: .leading) {
         HStack(alignment: .top) {
-          Text(project.name).font(.callout.weight(.semibold)).lineLimit(2).padding(.top, 3)
+          ProjectMark(project, size: 42)
           Spacer(minLength: 0)
           if startable > 0 {
-            Text(verbatim: "\(startable)")
-              .font(.caption.weight(.semibold))
-              .padding(.horizontal, 8).frame(minWidth: 26, minHeight: 26)
-              .background(.primary.opacity(0.1), in: .capsule)
+            Text(verbatim: "\(startable)").letters(.label).foregroundStyle(Quiet())
               .accessibilityLabel(words("\(String(startable)) can be started"))
           }
         }
         Spacer(minLength: 12)
-        HStack(spacing: 8) {
-          Dot(meaning: state.meaning)
-          Text(state.title).font(.footnote.weight(.semibold))
+        VStack(alignment: .leading, spacing: 4) {
+          Text(project.name).letters(.row).lineLimit(2)
+          if let state {
+            HStack(spacing: 6) {
+              Dot(meaning: state.meaning)
+              Text(state.title).letters(.caption).foregroundStyle(Quiet())
+            }
+          }
         }
       }
       .multilineTextAlignment(.leading)
-      .padding(.leading, 20).padding(.trailing, 14).padding(.top, 14).padding(.bottom, 16)
-      .frame(maxWidth: .infinity, minHeight: 108, alignment: .leading)
+      .padding(16)
+      .frame(maxWidth: .infinity, minHeight: 126, alignment: .leading)
       .contentShape(.rect)
-      .card(isPressed: true)
+      .card()
     }
-    .buttonStyle(.plain)
     .accessibilityElement(children: .combine)
   }
 
   /// The one thing about it that matters most now.
-  private var state: (meaning: Meaning?, title: String) {
-    let asked = desk.questions(in: project).count
-    let started = desk.tasks(in: project, .started).count
-    let proposed = desk.tasks(in: project, .proposed).count
-    if asked > 0 { return (.waiting, words("\(String(asked)) waiting for you")) }
-    if started > 0 { return (.working, words("\(String(started)) being worked on")) }
-    if proposed > 0 { return (nil, words("\(String(proposed)) proposed")) }
-    return (nil, words("Nothing going on"))
+  private var state: (meaning: Paint, title: String)? {
+    if !desk.questions(in: project).isEmpty { return (.waiting, words("Waiting for you")) }
+    if !desk.tasks(in: project, .started).isEmpty { return (.working, words("Being worked on")) }
+    if !desk.tasks(in: project, .proposed).isEmpty { return (.proposed, words("Proposed")) }
+    return nil
   }
 }
 
 struct ProjectView: View {
+  private enum Part { case started, proposed, startable }
+
   let id: String
   let desk: Desk
+  @State private var part: Part
   @State private var isAdding = false
-  @State private var showsWaiting = false
+  @State private var isChoosingLook = false
+
+  /// Opens at the first part that has something in it.
+  init(id: String, desk: Desk) {
+    self.id = id
+    self.desk = desk
+    let project = desk.projects.first { $0.id == id }
+    let has = { (standing: Standing) in
+      project.map { !desk.tasks(in: $0, standing).isEmpty } ?? false
+    }
+    _part = State(
+      initialValue: has(.started) ? .started : has(.proposed) ? .proposed : .startable)
+  }
 
   var body: some View {
     let project = desk.projects.first { $0.id == id }
-    Cards(desk: desk) {
+    Cards(tone: tone) {
       UnreadLabel(desk: desk)
       if let project {
-        ForEach(desk.questions(in: project), id: \.id) { question in
-          NavigationLink(value: Screen.task(question.task)) {
-            VStack(alignment: .leading, spacing: 8) {
-              HStack(spacing: 8) {
-                Dot(meaning: .waiting)
-                Text(words("Waiting for you"))
+        let questions = desk.questions(in: project)
+        if !questions.isEmpty {
+          Rows(items: questions, id: \.id) { question in
+            NavigationLink(value: Screen.task(question.task)) {
+              Row(title: question.words) {
+                Dot(meaning: .waiting).frame(width: 32)
+              } end: {
+                Chevron()
               }
-              .font(.subheadline.weight(.semibold))
-              QuestionWords(question: question)
-              Text(desk.title(of: question.task) ?? question.task)
-                .font(.footnote).foregroundStyle(Quiet())
             }
-            .multilineTextAlignment(.leading)
-            .padding(20)
-            .contentShape(.rect)
-            .card(34, isPressed: true)
+            .buttonStyle(.plain)
+            .accessibilityHint(words("Waiting for you"))
           }
-          .buttonStyle(.plain)
         }
-        tasks(of: project)
-      }
-    }
-    .overlay {
-      if let project, desk.tasks.allSatisfy({ $0.task.project != project.id }) {
-        NothingView(
-          desk: desk, title: words("No open tasks"),
-          advice: words("Add a task for an agent to start on."))
+        parts(of: project)
       }
     }
     .placesBar(desk)
-    .navigationTitle(project?.name ?? id)
-    #if os(iOS)
-      .navigationBarTitleDisplayMode(.inline)
-    #endif
+    .titled(project?.name ?? id) {
+      Button {
+        isChoosingLook = true
+      } label: {
+        HStack(spacing: 9) {
+          ProjectMark(project, size: 26)
+          Text(project?.name ?? id).letters(.question).lineLimit(1)
+        }
+        .frame(minHeight: 44)
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .disabled(project == nil)
+      .accessibilityHint(words("Choose its icon"))
+    }
     .toolbar {
       Button(words("New task"), systemImage: "plus") { isAdding = true }.disabled(!desk.isRead)
     }
     .sheet(isPresented: $isAdding) {
       NavigationStack { NewTaskView(desk: desk, project: id) }.tint(.primary)
     }
+    .sheet(isPresented: $isChoosingLook) {
+      if let project {
+        NavigationStack { LookView(project: project, desk: desk) }.tint(.primary)
+      }
+    }
     .refreshable { await desk.refresh() }
   }
 
-  @ViewBuilder private func tasks(of project: Project) -> some View {
+  private var tone: Tone {
+    switch part {
+    case .started: .working
+    case .proposed: .proposed
+    case .startable: .none
+    }
+  }
+
+  @ViewBuilder private func parts(of project: Project) -> some View {
     let started = desk.tasks(in: project, .started)
-    if !started.isEmpty {
-      Heading(title: Standing.started.title, count: started.count)
-      ForEach(started, id: \.task.id) { StartedRow(open: $0, desk: desk) }
-    }
-    ForEach([Standing.proposed, .startable], id: \.self) { standing in
-      let tasks = desk.tasks(in: project, standing)
-      if !tasks.isEmpty {
-        Heading(title: standing.title, count: tasks.count)
-        TaskList(tasks: tasks)
-      }
-    }
+    let proposed = desk.tasks(in: project, .proposed)
+    let startable = desk.tasks(in: project, .startable)
     let waiting = desk.tasks(in: project, .waiting)
-    if !waiting.isEmpty {
-      if showsWaiting || waiting.contains(where: { $0.waits.contains(where: \.isBroken) }) {
-        Heading(title: Standing.waiting.title, count: waiting.count)
-        TaskList(tasks: waiting)
+    Tabs(
+      items: [
+        .init(
+          part: .started, title: words("Being worked on"), paint: .working, count: started.count),
+        .init(part: .proposed, title: words("Proposed"), paint: .proposed, count: proposed.count),
+        .init(
+          part: .startable, title: words("Can be started"), paint: nil, count: startable.count),
+      ], open: $part)
+    switch part {
+    case .started:
+      if started.isEmpty {
+        nothing(words("Nothing is being worked on"))
       } else {
-        Button {
-          showsWaiting = true
-        } label: {
-          Text(verbatim: "\(words("Not ready to start")) \(waiting.count)")
+        Rows(items: started, id: \.task.id) { open in
+          StartedRow(open: open, desk: desk) {
+            Icon(Glyph(place: open.holder?.place ?? ""), size: 21).keepsInShape()
+              .foregroundStyle(Paint.working).frame(width: 32)
+          }
         }
-        .font(.subheadline.weight(.semibold))
-        .buttonStyle(.glass)
-        .frame(maxWidth: .infinity)
+      }
+    case .proposed:
+      if proposed.isEmpty {
+        nothing(words("Nothing is proposed"))
+      } else {
+        Rows(items: proposed, id: \.task.id) { open in
+          ProposedRow(open: open, desk: desk) { KindMark(kind: open.task.kind) }
+        }
+      }
+    case .startable:
+      if startable.isEmpty && waiting.isEmpty {
+        nothing(words("No open tasks"), words("Add a task for an agent to start on."))
+      }
+      if !startable.isEmpty { TaskList(tasks: startable, desk: desk) }
+      if !waiting.isEmpty {
+        Heading(title: Standing.waiting.title)
+        TaskList(tasks: waiting, desk: desk)
       }
     }
   }
+
+  private func nothing(_ title: String, _ advice: String? = nil) -> some View {
+    NothingView(desk: desk, title: title, advice: advice)
+      .frame(maxWidth: .infinity, minHeight: 260)
+  }
 }
 
-/// Tasks under each other on one card.
+/// Tasks no one is on, each with what holds it up.
 struct TaskList: View {
   let tasks: [OpenTask]
+  let desk: Desk
 
   var body: some View {
-    VStack(spacing: 0) {
-      ForEach(tasks, id: \.task.id) { open in
-        if open.task.id != tasks.first?.task.id { Divider().padding(.horizontal, 20) }
-        NavigationLink(value: Screen.task(open.task.id)) { RowLabel(title: open.task.title) }
-          .buttonStyle(.plain)
+    Rows(items: tasks, id: \.task.id) { open in
+      NavigationLink(value: Screen.task(open.task.id)) {
+        Row(title: open.task.title, caption: caption(of: open)) {
+          KindMark(kind: open.task.kind)
+        } end: {
+          Chevron()
+        }
       }
+      .buttonStyle(.plain)
     }
-    .card()
+  }
+
+  /// One that will never end by itself matters more than the others.
+  private func caption(of open: OpenTask) -> String? {
+    (open.waits.first(where: \.isBroken) ?? open.waits.first).flatMap(desk.title(of:))
   }
 }
