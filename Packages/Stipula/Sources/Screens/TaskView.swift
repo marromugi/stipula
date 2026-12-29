@@ -87,7 +87,9 @@ struct TaskView: View {
       }
     }
     .sheet(item: $part) { part in
-      if let reading = task.reading { PartSheet(reading: reading, desk: desk, part: part) }
+      if let reading = task.reading {
+        PartSheet(reading: reading, desk: desk, part: part).liesOnTop()
+      }
     }
     .whileLookedAt {
       await task.refresh()

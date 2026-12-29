@@ -52,7 +52,7 @@ struct AgentsView: View {
       ending = nil
       Task { await desk.end(connection) }
     } content: { connection in
-      AgentSheet(connection: connection, desk: desk) { ending = connection }
+      AgentSheet(connection: connection, desk: desk) { ending = connection }.liesOnTop()
     }
     .refreshable { await desk.refresh() }
   }

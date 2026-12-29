@@ -7,6 +7,8 @@ struct HomeView: View {
   /// Counts up when a tab is started over.
   @State private var rounds: [Place: Int] = [:]
   @State private var isSearching = false
+  /// How many sheets lie on top of each other now.
+  @State private var sheets = 0
 
   init(desk: Desk) { _desk = State(initialValue: desk) }
 
@@ -39,12 +41,14 @@ struct HomeView: View {
       await desk.refresh()
       return desk.unread == nil
     }
-    .tellsTrouble(of: desk, isInFront: !isSearching)
+    .tellsTrouble(of: desk, isInFront: sheets == 0)
     .sheet(isPresented: $isSearching) {
       NavigationStack { SearchView(desk: desk) }
         .tint(.primary)
-        .tellsTrouble(of: desk)
+        .tellsTrouble(of: desk, isInFront: sheets == 1)
+        .liesOnTop()
     }
+    .environment(\.sheets, $sheets)
   }
 
   @ViewBuilder private func root(of place: Place) -> some View {
@@ -86,11 +90,16 @@ enum Screen: Hashable {
 extension EnvironmentValues {
   @Entry var place: Binding<Place> = .constant(.home)
   @Entry var isSearching: Binding<Bool> = .constant(false)
+  @Entry fileprivate var sheets: Binding<Int> = .constant(0)
 }
 
 extension View {
-  /// Says why something didn't happen. What lies under a sheet can't, so the sheet has to.
-  fileprivate func tellsTrouble(of desk: Desk, isInFront: Bool = true) -> some View {
+  /// Every sheet says that it is there: an alert of the screen under it would close it, and take
+  /// what was typed in it along. The alert waits until the sheet is gone.
+  func liesOnTop() -> some View { modifier(LiesOnTop()) }
+
+  /// Says why something didn't happen.
+  fileprivate func tellsTrouble(of desk: Desk, isInFront: Bool) -> some View {
     alert(
       desk.trouble?.title ?? "",
       isPresented: .init {
@@ -120,6 +129,16 @@ extension View {
   /// keeps room for all of them.
   func placesBar(_ desk: Desk) -> some View {
     safeAreaBar(edge: .bottom) { PlacesBar(desk: desk) }
+  }
+}
+
+private struct LiesOnTop: ViewModifier {
+  @Environment(\.sheets) private var sheets
+
+  func body(content: Content) -> some View {
+    content
+      .onAppear { sheets.wrappedValue += 1 }
+      .onDisappear { sheets.wrappedValue -= 1 }
   }
 }
 

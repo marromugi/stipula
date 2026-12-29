@@ -30,6 +30,11 @@ enum Standing {
   }
 }
 
+extension OpenTask {
+  /// What it waits for will never be done, so it needs the person.
+  var isStuck: Bool { waits.contains(where: \.isBroken) }
+}
+
 extension Desk {
   /// The project a task is in, by the name the person gave it.
   func project(of task: String) -> Project? {
@@ -48,6 +53,10 @@ extension Desk {
   }
   func tasks(in project: Project, _ standing: Standing) -> [OpenTask] {
     tasks.filter { $0.task.project == project.id && Standing(of: $0) == standing }
+  }
+  /// What can be started, after what is stuck.
+  func startable(in project: Project) -> [OpenTask] {
+    tasks(in: project, .waiting).filter(\.isStuck) + tasks(in: project, .startable)
   }
   func questions(in project: Project) -> [Question] {
     questions.filter { self.project(of: $0.task)?.id == project.id }

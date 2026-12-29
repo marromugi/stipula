@@ -78,6 +78,7 @@ struct DoneView: View {
       )
       .datePickerStyle(.graphical).labelsHidden()
       .padding()
+      .liesOnTop()
       .tint(Paint.finished)
       .presentationDetents([.medium])
     }

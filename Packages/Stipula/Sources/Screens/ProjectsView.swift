@@ -38,7 +38,7 @@ struct ProjectsView: View {
       .toolbarVisibility(.hidden, for: .navigationBar)
     #endif
     .sheet(isPresented: $isAdding) {
-      NavigationStack { NewProjectView(desk: desk) }.tint(.primary)
+      NavigationStack { NewProjectView(desk: desk) }.tint(.primary).liesOnTop()
     }
     .refreshable { await desk.refresh() }
   }
@@ -69,7 +69,7 @@ private struct ProjectBox: View {
   let desk: Desk
 
   var body: some View {
-    let startable = desk.tasks(in: project, .startable).count
+    let startable = desk.startable(in: project).count
     NavigationLink(value: Screen.project(project.id)) {
       VStack(alignment: .leading) {
         HStack(alignment: .top) {
@@ -170,11 +170,11 @@ struct ProjectView: View {
       Button(words("New task"), systemImage: "plus") { isAdding = true }.disabled(!desk.isRead)
     }
     .sheet(isPresented: $isAdding) {
-      NavigationStack { NewTaskView(desk: desk, project: id) }.tint(.primary)
+      NavigationStack { NewTaskView(desk: desk, project: id) }.tint(.primary).liesOnTop()
     }
     .sheet(isPresented: $isChoosingLook) {
       if let project {
-        NavigationStack { LookView(project: project, desk: desk) }.tint(.primary)
+        NavigationStack { LookView(project: project, desk: desk) }.tint(.primary).liesOnTop()
       }
     }
     .refreshable { await desk.refresh() }
@@ -191,11 +191,8 @@ struct ProjectView: View {
   @ViewBuilder private func parts(of project: Project) -> some View {
     let started = desk.tasks(in: project, .started)
     let proposed = desk.tasks(in: project, .proposed)
-    let held = desk.tasks(in: project, .waiting)
-    // What it waits for will never be done, so it needs the person.
-    let stuck = held.filter { $0.waits.contains(where: \.isBroken) }
-    let waiting = held.filter { !$0.waits.contains(where: \.isBroken) }
-    let startable = stuck + desk.tasks(in: project, .startable)
+    let startable = desk.startable(in: project)
+    let waiting = desk.tasks(in: project, .waiting).filter { !$0.isStuck }
     Tabs(
       items: [
         .init(
