@@ -161,20 +161,16 @@ struct TaskView: View {
     }
   }
 
-  /// All of what it is about, and what it waits for.
-  @ViewBuilder private func content(of reading: TaskReading) -> some View {
-    if !reading.task.words.isEmpty || !reading.waits.isEmpty {
-      VStack(alignment: .leading, spacing: 14) {
-        if !reading.task.words.isEmpty {
-          MarkdownText(text: reading.task.words).letters(.row).lineSpacing(4)
-            .textSelection(.enabled)
-        }
-        ForEach(reading.waits, id: \.id) { WaitLabel(wait: $0, desk: desk) }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(18)
-      .card()
+  /// What it waits for, and then all of its words, which can be long.
+  private func content(of reading: TaskReading) -> some View {
+    VStack(alignment: .leading, spacing: 14) {
+      ForEach(reading.waits, id: \.id) { WaitLabel(wait: $0, desk: desk) }
+      MarkdownText(text: reading.task.words).letters(.row).lineSpacing(4)
+        .textSelection(.enabled)
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(18)
+    .card()
   }
 
   @ViewBuilder private func sessionLink(of holder: Holder?, isMain: Bool) -> some View {
