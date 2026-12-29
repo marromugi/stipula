@@ -55,6 +55,7 @@ it("offers eleven tools, and says how to work with them", async () => {
 
 it("takes a task from its claim to its end, with an answer on the way", async () => {
   const page = "https://example.com/tree/sort";
+  expect(await refusal("claim_task", { ...claiming, branch_url: "tel:1" })).toBe(true);
   expect(await call("claim_task", { ...claiming, branch_url: page })).toMatchObject({
     ok: true,
     claim: 1,

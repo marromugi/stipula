@@ -21,6 +21,8 @@ import Testing
   }
   @Test(arguments: ["http://example.com/sort", "tel:1", "sort", ""])
   func opensNothingButAWebPage(address: String) {
-    #expect(holder(branchUrl: address).branchPage == nil)
+    let holder = holder(url: address, branchUrl: address)
+    #expect(holder.sessionPage == nil)
+    #expect(holder.branchPage == nil)
   }
 }

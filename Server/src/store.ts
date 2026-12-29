@@ -168,10 +168,13 @@ const touchesOf = ({ touches }: Pick<Claim, "touches">) => JSON.parse(touches) a
 const branchAfter = (
   before: Pick<Claim, "branch" | "branchUrl">,
   { branch = before.branch ?? undefined, branchUrl }: Place,
-): Place => ({
-  branch,
-  branchUrl: branchUrl ?? (branch === before.branch ? (before.branchUrl ?? undefined) : undefined),
-});
+): Place => {
+  const isAnother = before.branch !== null && branch !== before.branch;
+  return {
+    branch,
+    branchUrl: branchUrl ?? (isAnother ? undefined : (before.branchUrl ?? undefined)),
+  };
+};
 const writerOf = (session: string) => `session:${session}`;
 
 /** The one place where tasks, who is on them, what was decided, and everything that happened are kept. */
