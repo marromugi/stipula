@@ -1,14 +1,12 @@
 import Stipula
 import SwiftUI
 
-/// One task: how it stands, what that asks for, and the rest in a sheet.
+/// One task: how it stands, what that asks for, its words, and the rest in a sheet.
 struct TaskView: View {
   @State private var task: OpenedTask
   private let desk: Desk
   @State private var isDropping = false
   @State private var part: TaskPart?
-  /// How high the words of the task are when all of them show.
-  @State private var height: CGFloat = 0
 
   init(task: OpenedTask, desk: Desk) {
     _task = State(initialValue: task)
@@ -43,6 +41,7 @@ struct TaskView: View {
           .padding(18)
           .card()
         }
+        content(of: reading)
       }
     }
     .overlay {
@@ -88,7 +87,7 @@ struct TaskView: View {
     }
     .sheet(item: $part) { part in
       if let reading = task.reading {
-        PartSheet(reading: reading, desk: desk, part: part).liesOnTop()
+        PartSheet(reading: reading, part: part).liesOnTop()
       }
     }
     .whileLookedAt {
@@ -128,54 +127,54 @@ struct TaskView: View {
     }
   }
 
-  /// What matters while nothing is asked: what is done now, or what it is about.
+  /// What matters while nothing is asked: what is done now, or that it can be accepted. It comes
+  /// before the words, which can be long.
   @ViewBuilder private func work(on reading: TaskReading) -> some View {
-    let state = reading.task.state
-    VStack(alignment: .leading, spacing: 14) {
-      if let holder = reading.holder {
-        let note = reading.note
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-          Text(
-            note.map { Block.firstLine(of: $0.words) ?? $0.words }
-              ?? words("It has not said yet what it does.")
-          )
-          .lineLimit(2)
-          Spacer(minLength: 0)
-          Text(Date(milliseconds: note?.at ?? holder.lastSeen).ago).fixedSize()
-            .foregroundStyle(Quiet())
+    let isProposed = reading.task.state == .proposed
+    if reading.holder != nil || isProposed {
+      VStack(alignment: .leading, spacing: 14) {
+        if let holder = reading.holder {
+          let note = reading.note
+          HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(
+              note.map { Block.firstLine(of: $0.words) ?? $0.words }
+                ?? words("It has not said yet what it does.")
+            )
+            .lineLimit(2)
+            Spacer(minLength: 0)
+            Text(Date(milliseconds: note?.at ?? holder.lastSeen).ago).fixedSize()
+              .foregroundStyle(Quiet())
+          }
+          .letters(.label)
+          .accessibilityElement(children: .combine)
+          sessionLink(of: holder, isMain: true)
         }
-        .letters(.label)
-        .accessibilityElement(children: .combine)
-        sessionLink(of: holder, isMain: true)
-      } else {
-        MarkdownText(text: reading.task.words).letters(.row).lineSpacing(4)
-          .textSelection(.enabled)
-          .onGeometryChange(for: CGFloat.self) {
-            $0.size.height
-          } action: {
-            height = $0
-          }
-          .frame(maxHeight: 260, alignment: .top).clipped()
-          // Without it, a line cut through its middle looks like a fault.
-          .mask {
-            LinearGradient(
-              colors: [.black, height > 260 ? .clear : .black],
-              startPoint: .init(x: 0.5, y: 0.75), endPoint: .bottom)
-          }
-        if height > 260 {
-          Button(words("Read all of it")) { part = .words }.buttonStyle(WideButtonStyle())
+        if isProposed {
+          Button(words("Accept")) { Task { await task.accept() } }
+            .buttonStyle(WideButtonStyle(isMain: true))
+            .disabled(desk.busy.contains(.task(task.id)))
         }
       }
-      if state == .proposed {
-        Button(words("Accept")) { Task { await task.accept() } }
-          .buttonStyle(WideButtonStyle(isMain: true))
-          .disabled(desk.busy.contains(.task(task.id)))
-      }
-      ForEach(reading.waits, id: \.id) { WaitLabel(wait: $0, desk: desk) }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(18)
+      .card()
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(18)
-    .card()
+  }
+
+  /// All of what it is about, and what it waits for.
+  @ViewBuilder private func content(of reading: TaskReading) -> some View {
+    if !reading.task.words.isEmpty || !reading.waits.isEmpty {
+      VStack(alignment: .leading, spacing: 14) {
+        if !reading.task.words.isEmpty {
+          MarkdownText(text: reading.task.words).letters(.row).lineSpacing(4)
+            .textSelection(.enabled)
+        }
+        ForEach(reading.waits, id: \.id) { WaitLabel(wait: $0, desk: desk) }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(18)
+      .card()
+    }
   }
 
   @ViewBuilder private func sessionLink(of holder: Holder?, isMain: Bool) -> some View {
@@ -244,19 +243,17 @@ private enum Status {
 
 /// What of a task is not needed at first sight.
 enum TaskPart: CaseIterable, Identifiable {
-  case words, decisions, history
+  case decisions, history
   var id: Self { self }
 
   var title: String {
     switch self {
-    case .words: Screens.words("Content")
-    case .decisions: Screens.words("Decisions")
-    case .history: Screens.words("History")
+    case .decisions: words("Decisions")
+    case .history: words("History")
     }
   }
   @ViewBuilder var icon: some View {
     switch self {
-    case .words: Icon(.words)
     case .decisions: Icon(.decision).foregroundStyle(Paint.decided)
     case .history: Icon(.history)
     }
@@ -292,12 +289,10 @@ private struct PartsBar: View {
 
 private struct PartSheet: View {
   let reading: TaskReading
-  let desk: Desk
   @State private var part: TaskPart
 
-  init(reading: TaskReading, desk: Desk, part: TaskPart) {
+  init(reading: TaskReading, part: TaskPart) {
     self.reading = reading
-    self.desk = desk
     _part = State(initialValue: part)
   }
 
@@ -305,12 +300,6 @@ private struct PartSheet: View {
     ScrollView {
       Group {
         switch part {
-        case .words:
-          VStack(alignment: .leading, spacing: 14) {
-            MarkdownText(text: reading.task.words).letters(.row).lineSpacing(4)
-              .textSelection(.enabled)
-            ForEach(reading.waits, id: \.id) { WaitLabel(wait: $0, desk: desk) }
-          }
         case .decisions: DecisionList(decisions: reading.decisions)
         case .history: HistoryList(events: reading.history.reversed())
         }

@@ -705,17 +705,6 @@
         }
       }
     },
-    "Content": {
-      "extractionState": "manual",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "内容"
-          }
-        }
-      }
-    },
     "Copy": {
       "extractionState": "manual",
       "localizations": {
@@ -1955,17 +1944,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "雨"
-          }
-        }
-      }
-    },
-    "Read all of it": {
-      "extractionState": "manual",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全部読む"
           }
         }
       }
