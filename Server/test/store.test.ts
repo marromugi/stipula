@@ -390,6 +390,54 @@ describe("what can start", () => {
     });
   });
 
+  it("keeps the page of its branch until the work is on another branch", async () => {
+    const task = await addTask();
+    const branchUrl = "https://example.com/tree/sort";
+    const page = async () => {
+      const { branch, branchUrl: url } = (await store.readTask(task))?.holder ?? {};
+      return [branch, url];
+    };
+    const held = await claim(first, task);
+    expect(await page()).toEqual([task, null]);
+    expect(await store.checkIn(held, undefined, { branchUrl })).toMatchObject({ ok: true });
+    expect(await page()).toEqual([task, branchUrl]);
+    await store.checkIn(held, undefined, { branch: task, touches: ["src"] });
+    expect(await page()).toEqual([task, branchUrl]);
+    await store.claimTask(second, { task, takeOver: { claim: held, why: "gone" } });
+    expect(await page()).toEqual([task, branchUrl]);
+    await store.checkIn(2, undefined, { branch: "other" });
+    expect(await page()).toEqual(["other", null]);
+    await store.checkIn(2, undefined, { branch: "third", branchUrl });
+    expect(await page()).toEqual(["third", branchUrl]);
+    const moved = "https://example.com/tree/third";
+    await store.checkIn(2, undefined, { branchUrl: moved });
+    expect(await page()).toEqual(["third", moved]);
+    const third = { id: "third", place: "mac" };
+    const takeOver = { claim: 2, why: "gone" };
+    await store.claimTask(third, { task, branch: "fourth", takeOver });
+    expect(await page()).toEqual(["fourth", null]);
+    const history = (await store.readTask(task))?.history ?? [];
+    expect(history.filter(({ kind }) => kind === "claimed" || kind === "moved")).toMatchObject([
+      { detail: { claim: 1, branch: task, touches: [] } },
+      { detail: { claim: 1, branch: task, branchUrl, touches: [] } },
+      { detail: { claim: 1, branch: task, branchUrl, touches: ["src"] } },
+      { detail: { claim: 2, branch: task, branchUrl, touches: ["src"] } },
+      { detail: { claim: 2, branch: "other", touches: ["src"] } },
+      { detail: { claim: 2, branch: "third", branchUrl, touches: ["src"] } },
+      { detail: { claim: 2, branch: "third", branchUrl: moved, touches: ["src"] } },
+      { detail: { claim: 3, branch: "fourth", touches: ["src"] } },
+    ]);
+  });
+
+  it("keeps a page that was said before its branch", async () => {
+    await addTask();
+    await store.nextTask(first);
+    const branchUrl = "https://example.com/tree/sort";
+    await store.checkIn(1, undefined, { branchUrl });
+    await store.checkIn(1, undefined, { branch: "sort" });
+    expect((await store.readTask("app-1"))?.holder).toMatchObject({ branch: "sort", branchUrl });
+  });
+
   it("can wait for a moment", async () => {
     const task = await addTask();
     const held = await claim(first, task);
@@ -788,6 +836,24 @@ describe("the history", () => {
     await evictDurableObject(store);
     expect(await store.history()).toHaveLength(1);
     MIGRATIONS.pop();
+  });
+
+  it("is kept, with who is on a task, when what is stored gains a page for each branch", async () => {
+    const [added] = MIGRATIONS.splice(2);
+    const older = exports.TaskStore.getByName(`test-${count++}`);
+    await older.addProject("app", "App");
+    await older.addTask({ project: "app", title: "T", words: "W" });
+    await runInDurableObject(older, (_, { storage }) => {
+      storage.sql.exec("INSERT INTO sessions VALUES ('first', 'cloud', NULL, 1)");
+      storage.sql.exec(
+        "INSERT INTO claims (task, session, branch, touches) VALUES ('app-1', 'first', 'sort', '[]')",
+      );
+    });
+    if (added) MIGRATIONS.push(added);
+    await evictDurableObject(older);
+    const holder = { claim: 1, session: "first", branch: "sort", branchUrl: null };
+    expect((await older.readTask("app-1"))?.holder).toMatchObject(holder);
+    expect(await older.history()).toHaveLength(2);
   });
 
   it("and everything else are still there after the store is started again", async () => {

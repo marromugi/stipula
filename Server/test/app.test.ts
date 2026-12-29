@@ -37,11 +37,19 @@ const start = async () => {
   await send("POST", "/v1/projects", { id: "app", name: "App" });
   await send("POST", "/v1/tasks", { project: "app", ...words });
 };
+const branchUrl = "https://example.com/tree/sort";
 const claim = async () => {
   const session = { id: "first", place: "cloud", url: "https://example.com/first" };
-  await store.claimTask(session, { task: "app-1", branch: "sort", touches: ["src"] });
+  await store.claimTask(session, { task: "app-1", branch: "sort", branchUrl, touches: ["src"] });
 };
-const holder = { claim: 1, session: "first", place: "cloud", branch: "sort", touches: ["src"] };
+const holder = {
+  claim: 1,
+  session: "first",
+  place: "cloud",
+  branch: "sort",
+  branchUrl,
+  touches: ["src"],
+};
 
 it("does nothing for anyone but the developer, on any path", async () => {
   await start();

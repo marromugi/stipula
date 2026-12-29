@@ -299,6 +299,10 @@
           "branch": {
             "type": "string"
           },
+          "branchUrl": {
+            "type": "string",
+            "description": "The page of `branch`, there once it is on the remote"
+          },
           "touches": {
             "type": "array",
             "items": {
@@ -876,6 +880,10 @@
               "branch": {
                 "type": "string"
               },
+              "branchUrl": {
+                "type": "string",
+                "description": "The page of `branch`, there once it is on the remote"
+              },
               "touches": {
                 "type": "array",
                 "items": {
@@ -932,6 +940,10 @@
               },
               "branch": {
                 "type": "string"
+              },
+              "branchUrl": {
+                "type": "string",
+                "description": "The page of `branch`, there once it is on the remote"
               },
               "touches": {
                 "type": "array",

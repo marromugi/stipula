@@ -49,6 +49,7 @@ export type Holder = {
   place: string;
   url: string | null;
   branch: string | null;
+  branchUrl: string | null;
   touches: string[];
   lastSeen: number;
 };
@@ -64,8 +65,11 @@ export type Wait = {
   /** The task it is on was dropped, so nothing will end it: someone has to say whether it is still needed. */
   isBroken: boolean;
 };
-/** Where a session works, as far as it knows. What it leaves out stays as it was. */
-export type Place = { branch?: string; touches?: string[] };
+/**
+ * Where a session works, as far as it knows. What it leaves out stays as it was.
+ * `branchUrl` is the page of the branch, there once the branch is on the remote.
+ */
+export type Place = { branch?: string; branchUrl?: string; touches?: string[] };
 /** `heard` is the developer's answer as a session heard it in conversation, kept with their words. */
 export type Source = { by: "developer" } | { by: "session" } | { by: "heard"; quote: string };
 /** What a new decision answers or overturns. A question's answer is overturned through either. */
@@ -94,8 +98,8 @@ type Happening =
   | { kind: "taskAdded"; detail: Written & { state: TaskState; parent?: string; quote?: string } }
   | { kind: "taskEdited"; detail: { before: Written; after: Written } }
   | { kind: "stateChanged"; detail: { before: TaskState; after: TaskState; quote?: string } }
-  | { kind: "claimed"; detail: { claim: number; branch?: string; touches: string[] } }
-  | { kind: "moved"; detail: { claim: number; branch?: string; touches: string[] } }
+  | { kind: "claimed"; detail: { claim: number; touches: string[] } & Place }
+  | { kind: "moved"; detail: { claim: number; touches: string[] } & Place }
   | { kind: "overlapped"; detail: { with: string; touches: string[] } }
   | { kind: "waitAdded"; detail: { wait: number; onTask?: string; until?: number; why: string } }
   | { kind: "targetEnded"; detail: { wait: number; onTask: string; how: "done" | "dropped" } }
@@ -137,6 +141,7 @@ type Claim = {
   task: string;
   session: string;
   branch: string | null;
+  branchUrl: string | null;
   touches: string;
   readTo: number;
   endedAt: number | null;
@@ -159,6 +164,17 @@ const asFolder = (path: string) =>
     .map((part) => `${part}/`)
     .join("");
 const touchesOf = ({ touches }: Pick<Claim, "touches">) => JSON.parse(touches) as string[];
+/** A page is of one branch, so it does not stay when the branch is another. */
+const branchAfter = (
+  before: Pick<Claim, "branch" | "branchUrl">,
+  { branch = before.branch ?? undefined, branchUrl }: Place,
+): Place => {
+  const isAnother = before.branch !== null && branch !== before.branch;
+  return {
+    branch,
+    branchUrl: branchUrl ?? (isAnother ? undefined : (before.branchUrl ?? undefined)),
+  };
+};
 const writerOf = (session: string) => `session:${session}`;
 
 /** The one place where tasks, who is on them, what was decided, and everything that happened are kept. */
@@ -426,8 +442,8 @@ export class TaskStore extends DurableObject {
       if (holder && holder.claim !== takeOver?.claim) return { ...no("taken"), holder };
       if (holder && takeOver) {
         this.endClaim(writerOf(session.id), id, takeOver.why);
-        const { branch = holder.branch ?? undefined, touches = holder.touches } = place;
-        return this.start(session, task, { branch, touches });
+        const { touches = holder.touches } = place;
+        return this.start(session, task, { ...branchAfter(holder, place), touches });
       }
       const waits = this.waitsOf(id);
       if (waits.some(({ isBroken }) => !isBroken)) return { ...no("waiting"), waits };
@@ -444,18 +460,19 @@ export class TaskStore extends DurableObject {
       const { id, task, session } = held;
       if (note !== undefined)
         this.record(writerOf(session), task, { kind: "noted", detail: { note } });
-      if (place.branch === undefined && place.touches === undefined) return { ok: true };
-      const branch = place.branch ?? held.branch ?? undefined;
+      if (Object.values(place).every((said) => said === undefined)) return { ok: true };
+      const { branch, branchUrl } = branchAfter(held, place);
       const touches = place.touches ?? touchesOf(held);
       this.sql.exec(
-        "UPDATE claims SET branch = ?, touches = ? WHERE id = ?",
+        "UPDATE claims SET branch = ?, branchUrl = ?, touches = ? WHERE id = ?",
         branch ?? null,
+        branchUrl ?? null,
         JSON.stringify(touches),
         id,
       );
       this.record(writerOf(session), task, {
         kind: "moved",
-        detail: { claim: id, branch, touches },
+        detail: { claim: id, branch, branchUrl, touches },
       });
       return { ok: true, overlaps: this.meetOthers(session, task, touches, touchesOf(held)) };
     });
@@ -749,17 +766,22 @@ export class TaskStore extends DurableObject {
   }
 
   /** All that others did on the task is unread to begin with, as nobody knows what the holder before had read. */
-  private start(session: Session, task: Task, { branch, touches = [] }: Place): Yes<Started> {
+  private start(
+    session: Session,
+    task: Task,
+    { branch, branchUrl, touches = [] }: Place,
+  ): Yes<Started> {
     const claim = this.insert(
-      "INSERT INTO claims (task, session, branch, touches) VALUES (?, ?, ?, ?)",
+      "INSERT INTO claims (task, session, branch, branchUrl, touches) VALUES (?, ?, ?, ?, ?)",
       task.id,
       session.id,
       branch ?? null,
+      branchUrl ?? null,
       JSON.stringify(touches),
     );
     this.record(writerOf(session.id), task.id, {
       kind: "claimed",
-      detail: { claim, branch, touches },
+      detail: { claim, branch, branchUrl, touches },
     });
     const overlaps = this.meetOthers(session.id, task.id, touches);
     const unread = this.unreadOf({ task: task.id, session: session.id, readTo: 0 });
@@ -789,7 +811,7 @@ export class TaskStore extends DurableObject {
   }
   private holders(project?: string): Holder[] {
     return this.all<Omit<Holder, "touches"> & { touches: string }>(
-      `SELECT claims.id AS claim, task, session, place, url, branch, touches, lastSeen
+      `SELECT claims.id AS claim, task, session, place, url, branch, branchUrl, touches, lastSeen
        FROM claims JOIN sessions ON sessions.id = session JOIN tasks ON tasks.id = task
        WHERE endedAt IS NULL AND project = coalesce(?, project) ORDER BY claims.id`,
       project ?? null,

@@ -96,6 +96,9 @@ const Task = z
     kind: Kind.optional(),
   })
   .openapi("Task");
+const BranchUrl = z
+  .string()
+  .openapi({ description: "The page of `branch`, there once it is on the remote" });
 const Holder = z
   .object({
     claim: Count,
@@ -104,6 +107,7 @@ const Holder = z
     place: z.string(),
     url: z.string().optional(),
     branch: z.string().optional(),
+    branchUrl: BranchUrl.optional(),
     touches: z.array(z.string()).openapi({ description: "The paths it said it would change" }),
     lastSeen: Moment,
   })
@@ -238,6 +242,12 @@ const event = <Kind extends string, Detail extends z.ZodRawShape>(kind: Kind, de
       detail: z.object(detail),
     })
     .openapi(`${kind[0]?.toUpperCase()}${kind.slice(1)}Event`);
+const place = {
+  claim: Count,
+  branch: z.string().optional(),
+  branchUrl: BranchUrl.optional(),
+  touches: z.array(z.string()),
+};
 const Event = z
   .discriminatedUnion("kind", [
     event("projectAdded", { id: z.string(), name: z.string() }),
@@ -249,8 +259,8 @@ const Event = z
     }),
     event("taskEdited", { before: Written, after: Written }),
     event("stateChanged", { before: TaskState, after: TaskState, quote: z.string().optional() }),
-    event("claimed", { claim: Count, branch: z.string().optional(), touches: z.array(z.string()) }),
-    event("moved", { claim: Count, branch: z.string().optional(), touches: z.array(z.string()) }),
+    event("claimed", place),
+    event("moved", place),
     event("overlapped", {
       with: z.string().openapi({ description: "The task of the session that came" }),
       touches: z.array(z.string()).openapi({ description: "Its paths" }),

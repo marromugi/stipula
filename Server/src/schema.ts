@@ -91,4 +91,7 @@ export const MIGRATIONS = [
   ALTER TABLE projects ADD COLUMN color TEXT;
   ALTER TABLE tasks ADD COLUMN kind TEXT;
   `,
+  `
+  ALTER TABLE claims ADD COLUMN branchUrl TEXT;
+  `,
 ];
