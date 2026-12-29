@@ -7,7 +7,6 @@ struct TaskView: View {
   private let desk: Desk
   @State private var isDropping = false
   @State private var part: TaskPart?
-  @Environment(\.colorScheme) private var colorScheme
 
   init(task: OpenedTask, desk: Desk) {
     _task = State(initialValue: task)
@@ -206,15 +205,17 @@ struct TaskView: View {
     .padding(.horizontal, 16).padding(.top, 28).padding(.bottom, 4)
     // What scrolls is gone before it comes between or under the buttons.
     .background {
-      LinearGradient(
-        stops: [.init(color: .clear, location: 0), .init(color: ground, location: 0.45)],
-        startPoint: .top, endPoint: .bottom
-      )
-      .ignoresSafeArea().allowsHitTesting(false)
+      Rectangle().fill(Ink(isOnButton: true))
+        .mask {
+          VStack(spacing: 0) {
+            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+              .frame(height: 28)
+            Color.black
+          }
+        }
+        .ignoresSafeArea(.container, edges: .bottom).allowsHitTesting(false)
     }
   }
-
-  private var ground: Color { colorScheme == .dark ? .black : .white }
 }
 
 /// Lies over what scrolls, so nothing shows through it.
@@ -234,6 +235,7 @@ private struct BarButtonStyle: ButtonStyle {
       )
       .contentShape(.capsule)
       .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.35)
+      .background(Ink(isOnButton: true), in: .capsule)
   }
 }
 
