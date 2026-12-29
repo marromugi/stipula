@@ -182,4 +182,8 @@ struct BlockTests {
       #expect(last == .paragraph([Piece(text: String(repeating: mark, count: 22) + "a")]))
     }
   }
+  @Test func `looks for the first line only near the start`() {
+    let code = "```\n\(String(repeating: "x", count: 1200))\n```\n\n"
+    #expect(Block.firstLine(of: code + "After") == nil)
+  }
 }

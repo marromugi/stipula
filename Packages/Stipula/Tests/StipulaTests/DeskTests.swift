@@ -252,6 +252,19 @@ struct DeskTests {
     #expect(await desk.answer(question, "This"))
     #expect(desk.unread == .offline && desk.tasks.map(\.isAsked) == [false])
   }
+  @Test func `holds a task while another of its questions is open`() async throws {
+    let more = other.replacingOccurrences(of: "app-2", with: "app-1")
+    let made = MadeUpServer([
+      "GET /v1/questions": (200, #"{"questions":[\#(open),\#(more)]}"#),
+      "GET /v1/tasks": (200, #"{"tasks":[\#(task)]}"#),
+      "PUT /v1/questions/7/answer": (200, #"{"decision":1}"#),
+    ])
+    let desk = await read(made)
+    let question = try #require(desk.questions.first)
+    made.fail("GET /v1/tasks")
+    #expect(await desk.answer(question, "This"))
+    #expect(desk.questions.map(\.id) == [9] && desk.tasks.map(\.isAsked) == [true])
+  }
   @Test func `signs out when a change or an open task is refused`() async {
     let made = MadeUpServer([
       "POST /v1/tasks/app-1/drop": (401, #"{"code":"signedOut"}"#),
