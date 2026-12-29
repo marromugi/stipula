@@ -31,7 +31,7 @@ private struct BlockView: View {
     case .heading(let level, let pieces):
       Text(AttributedString(pieces))
         .letters(level < 3 ? .question : .row)
-        .padding(.top, 4)
+        .padding(.top, 12)
         .accessibilityAddTraits(.isHeader)
     case .paragraph(let pieces): Text(AttributedString(pieces))
     case .list(let items):
