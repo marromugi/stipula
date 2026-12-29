@@ -129,6 +129,8 @@ private struct Sending: ViewModifier {
         }
       }
       .onAppear { desk.dismissTrouble() }
+      // What it told is not told again by the screen under it.
+      .onDisappear { desk.dismissTrouble() }
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           Button(words("Cancel"), systemImage: "xmark", role: .cancel) { dismiss() }
