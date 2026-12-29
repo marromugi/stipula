@@ -57,6 +57,9 @@ struct TaskView: View {
           Text(status.title)
         }
         .letters(.row)
+        // The words of the task go by behind it.
+        .padding(.horizontal, 14).padding(.vertical, 7)
+        .glassEffect(.regular, in: .capsule)
         .accessibilityElement(children: .combine)
       }
     }
@@ -213,7 +216,8 @@ struct TaskView: View {
             Color.black
           }
         }
-        .ignoresSafeArea(.container, edges: .bottom).allowsHitTesting(false)
+        // Behind the keyboard too, whose corners are round.
+        .ignoresSafeArea(edges: .bottom).allowsHitTesting(false)
     }
   }
 }
