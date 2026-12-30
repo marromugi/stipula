@@ -26,6 +26,18 @@ private func read(_ made: MadeUpServer) async -> Desk {
 }
 
 struct PastTests {
+  @Test func `finds what each answer was given to`() throws {
+    let decided = #""what":"Yes","why":"","source":"developer""#
+    let events = [
+      event(1, "asked", #"{"question":4,"words":"Delete?","options":[],"kind":"approval"}"#),
+      event(2, "decided", #"{"decision":7,"question":4,\#(decided)}"#),
+      event(3, "decided", #"{"decision":8,\#(decided)}"#),
+      event(4, "decided", #"{"decision":9,"question":5,\#(decided)}"#),
+    ]
+    let all = Data("[\(events.joined(separator: ","))]".utf8)
+    let read = try JSONDecoder().decode([Event].self, from: all)
+    #expect(read.questionsAnswered == [7: "Delete?"])
+  }
   @Test func `asks for something until the session says more or lets go`() throws {
     func after(_ events: String...) throws -> Past.Note? {
       let asks = [

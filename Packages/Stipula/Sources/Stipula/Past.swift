@@ -37,6 +37,25 @@ extension Event {
   }
 }
 
+extension [Event] {
+  /// What was asked, for each decision that answers a question: an answer alone may be just "Yes".
+  package var questionsAnswered: [Int: String] {
+    var asked: [Int: String] = [:]
+    var answered: [Int: String] = [:]
+    for event in self {
+      switch event {
+      case .asked(let event): asked[event.detail.question] = event.detail.words
+      case .decided(let event):
+        if let question = event.detail.question {
+          answered[event.detail.decision] = asked[question]
+        }
+      default: break
+      }
+    }
+    return answered
+  }
+}
+
 /// What the events so far say of the tasks, beyond how the open ones stand now.
 package struct Past {
   package struct Finished: Equatable, Identifiable {

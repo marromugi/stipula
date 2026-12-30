@@ -371,8 +371,11 @@ private struct PartSheet: View {
     ScrollView {
       Group {
         switch part {
-        case .decisions: DecisionList(decisions: reading.decisions)
-        case .history: HistoryList(events: reading.history.reversed())
+        case .decisions:
+          DecisionList(decisions: reading.decisions, answered: reading.history.questionsAnswered)
+        case .history:
+          HistoryList(
+            events: reading.history.reversed(), answered: reading.history.questionsAnswered)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -414,6 +417,7 @@ private struct PartSheet: View {
 
 private struct DecisionList: View {
   let decisions: [Decision]
+  let answered: [Int: String]
 
   var body: some View {
     if decisions.isEmpty {
@@ -427,6 +431,7 @@ private struct DecisionList: View {
         Entry(glyph: choice.glyph, paint: choice.paint) {
           VStack(alignment: .leading, spacing: 8) {
             Text(choice.title).letters(.caption).foregroundStyle(Quiet())
+            if let question = answered[decision.id] { AnsweredLine(question: question) }
             MarkdownText(text: decision.what).letters(.row).lineSpacing(4)
             if !decision.why.isEmpty {
               Text(words("Why")).letters(.caption).foregroundStyle(Quiet()).padding(.top, 8)

@@ -4,12 +4,13 @@ import SwiftUI
 /// All that happened, from the last thing to the first.
 struct HistoryList: View {
   let events: [Event]
+  let answered: [Int: String]
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       ForEach(events, id: \.seq) { event in
         if event.seq != events.first?.seq { EntryDivider() }
-        EventRow(event: event)
+        EventRow(event: event, question: event.decision.flatMap { answered[$0] })
       }
     }
   }
@@ -18,11 +19,13 @@ struct HistoryList: View {
 /// What was said or done, and under it what kind of thing that is, and when.
 private struct EventRow: View {
   let event: Event
+  let question: String?
 
   var body: some View {
     let time = Date(milliseconds: event.at).stamp
     Entry(glyph: event.glyph, paint: event.paint) {
       VStack(alignment: .leading, spacing: 8) {
+        if let question { AnsweredLine(question: question) }
         Group {
           if let written = event.written {
             MarkdownText(text: written).lineSpacing(4).textSelection(.enabled)
@@ -46,16 +49,27 @@ struct Entry<Content: View>: View {
   let glyph: Glyph
   let paint: Paint?
   @ViewBuilder let content: Content
+  /// From the foot of the letters of a line to its middle.
+  @ScaledMetric(relativeTo: .subheadline) private var middle = 5
 
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 14) {
       Icon(glyph, size: 18)
         .foregroundStyle(paint.map(AnyShapeStyle.init) ?? AnyShapeStyle(Quiet()))
         // Its middle at the middle of the first line.
-        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+        .alignmentGuide(.firstTextBaseline) { [middle] in $0[VerticalAlignment.center] + middle }
       content.frame(maxWidth: .infinity, alignment: .leading)
     }
     .padding(.vertical, 16)
+  }
+}
+/// Over an answer, the question it was given to.
+struct AnsweredLine: View {
+  let question: String
+
+  var body: some View {
+    Text(Block.firstLine(of: question) ?? question)
+      .letters(.label).lineSpacing(3).foregroundStyle(Quiet())
   }
 }
 /// Begins where the words of an entry do.
@@ -97,6 +111,9 @@ enum Choice {
 }
 
 extension Event {
+  fileprivate var decision: Int? {
+    if case .decided(let event) = self { event.detail.decision } else { nil }
+  }
   fileprivate var glyph: Glyph {
     switch self {
     case .projectAdded: .projects
@@ -187,7 +204,8 @@ extension Event {
     case .waitRemoved(let event): event.detail.why
     case .claimEnded(let event): event.detail.why
     case .noted(let event):
-      [event.detail.note, event.detail.needs].compactMap(\.self).joined(separator: "\n\n")
+      event.detail.needs.map { "\(event.detail.note)\n\n**\(words("For you to do"))**\n\n\($0)" }
+        ?? event.detail.note
     case .asked(let event): event.detail.words
     case .decided(let event): event.detail.what
     case .taskAdded, .stateChanged, .targetEnded: nil
