@@ -29,7 +29,7 @@ enum Glyph: String, CaseIterable {
     case .question: "questionmark.circle.fill"
     case .permission: "checkmark.shield.fill"
     case .start: "play.fill"
-    case .stop: "stop"
+    case .stop: "pause.fill"
     case .wait: "hourglass"
     case .warning: "exclamationmark.triangle.fill"
     case .dropped: "xmark"
