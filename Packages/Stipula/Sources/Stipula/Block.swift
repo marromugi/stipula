@@ -62,6 +62,12 @@ package nonisolated struct Piece: Equatable, Sendable {
   package var text: String
   package var style: Style = []
   package var link: URL?
+
+  package init(text: String, style: Style = [], link: URL? = nil) {
+    self.text = text
+    self.style = style
+    self.link = link
+  }
 }
 
 extension [Piece] {
