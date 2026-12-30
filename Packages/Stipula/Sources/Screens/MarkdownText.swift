@@ -13,33 +13,35 @@ struct MarkdownText: View {
 
 private struct Blocks: View {
   let blocks: [Block]
-  var spacing: CGFloat = 12
+  var spacing: CGFloat = 14
 
   var body: some View {
     VStack(alignment: .leading, spacing: spacing) {
       // Only code has state, and starts it over when it changes, so its place is enough to know it by.
-      ForEach(blocks.indices, id: \.self) { BlockView(block: blocks[$0]) }
+      ForEach(blocks.indices, id: \.self) { BlockView(block: blocks[$0], isFirst: $0 == 0) }
     }
   }
 }
 
 private struct BlockView: View {
   let block: Block
+  let isFirst: Bool
 
   var body: some View {
     switch block {
     case .heading(let level, let pieces):
       Text(AttributedString(pieces))
-        .letters(level < 3 ? .question : .row)
-        .padding(.top, 12)
+        .letters(level < 3 ? .heading : .row).fontWeight(.semibold)
+        .padding(.top, isFirst ? 0 : 14)
         .accessibilityAddTraits(.isHeader)
     case .paragraph(let pieces): Text(AttributedString(pieces))
     case .list(let items):
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: 12) {
         ForEach(items.indices, id: \.self) { ItemView(item: items[$0]) }
       }
     case .quote(let blocks):
       Blocks(blocks: blocks)
+        .foregroundStyle(Quiet())
         .padding(.leading, 12)
         .overlay(alignment: .leading) { Rectangle().fill(.tertiary).frame(width: 2) }
     case .code(let code, let language):
@@ -87,7 +89,7 @@ private struct ItemView: View {
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
       mark
-      Blocks(blocks: item.blocks, spacing: 6)
+      Blocks(blocks: item.blocks, spacing: 12)
     }
   }
 

@@ -46,7 +46,15 @@ package struct Past {
   }
   package struct Note: Equatable {
     package let words: String
+    /// What the developer has to do themselves. It goes with the note, so a session can't forget it here.
+    package let needs: String?
     package let at: Int64
+
+    package init(words: String, needs: String? = nil, at: Int64) {
+      self.words = words
+      self.needs = needs
+      self.at = at
+    }
   }
 
   /// The oldest first.
@@ -84,7 +92,7 @@ package struct Past {
     case .claimEnded(let event): if let task = event.task { notes[task] = nil }
     case .noted(let event):
       guard let task = event.task, event.writer != "developer" else { return }
-      notes[task] = Note(words: event.detail.note, at: event.at)
+      notes[task] = Note(words: event.detail.note, needs: event.detail.needs, at: event.at)
     default: break
     }
   }

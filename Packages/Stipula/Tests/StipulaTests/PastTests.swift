@@ -26,6 +26,23 @@ private func read(_ made: MadeUpServer) async -> Desk {
 }
 
 struct PastTests {
+  @Test func `asks for something until the session says more or lets go`() throws {
+    func after(_ events: String...) throws -> Past.Note? {
+      let asks = [
+        event(1, "claimed", #"{"claim":1,"touches":[]}"#),
+        event(2, "noted", #"{"note":"Opened it","needs":"Look"}"#),
+      ]
+      var past = Past()
+      let all = "[\((asks + events).joined(separator: ","))]"
+      past.take(try JSONDecoder().decode([Event].self, from: Data(all.utf8)))
+      return past.notes["app-1"]
+    }
+    #expect(try after()?.needs == "Look")
+    let merged = try after(event(3, "noted", #"{"note":"Merged it"}"#))
+    #expect(merged?.words == "Merged it")
+    #expect(merged?.needs == nil)
+    #expect(try after(event(3, "claimEnded", #"{"claim":1,"why":"Gone"}"#)) == nil)
+  }
   @Test func `keeps what was finished, and when, under its last title`() async {
     let edited = #"{"before":{"title":"One","words":""},"after":{"title":"First","words":""}}"#
     let desk = await read(

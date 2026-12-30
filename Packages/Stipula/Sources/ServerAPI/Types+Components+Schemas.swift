@@ -617,6 +617,10 @@ extension Components {
             package var quote: Swift.String?
             /// - Remark: Generated from `#/components/schemas/Decision/replaces`.
             package var replaces: Swift.Int?
+            /// The developer allowed something. There only when they did
+            ///
+            /// - Remark: Generated from `#/components/schemas/Decision/isPermission`.
+            package var isPermission: Swift.Bool?
             /// Creates a new `Decision`.
             ///
             /// - Parameters:
@@ -627,6 +631,7 @@ extension Components {
             ///   - source:
             ///   - quote:
             ///   - replaces:
+            ///   - isPermission: The developer allowed something. There only when they did
             package init(
                 id: Swift.Int,
                 task: Swift.String,
@@ -634,7 +639,8 @@ extension Components {
                 why: Swift.String,
                 source: Components.Schemas.Source,
                 quote: Swift.String? = nil,
-                replaces: Swift.Int? = nil
+                replaces: Swift.Int? = nil,
+                isPermission: Swift.Bool? = nil
             ) {
                 self.id = id
                 self.task = task
@@ -643,6 +649,7 @@ extension Components {
                 self.source = source
                 self.quote = quote
                 self.replaces = replaces
+                self.isPermission = isPermission
             }
             package enum CodingKeys: String, CodingKey {
                 case id
@@ -652,6 +659,7 @@ extension Components {
                 case source
                 case quote
                 case replaces
+                case isPermission
             }
         }
         /// `heard` was said to a session, whose quote holds the words
@@ -687,6 +695,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Question/kind`.
             package var kind: Components.Schemas.Question.KindPayload
+            /// Which of `options` allows it, from 0
+            ///
+            /// - Remark: Generated from `#/components/schemas/Question/permits`.
+            package var permits: Swift.Int?
             /// - Remark: Generated from `#/components/schemas/Question/decision`.
             package var decision: Swift.Int?
             /// Creates a new `Question`.
@@ -698,6 +710,7 @@ extension Components {
             ///   - options:
             ///   - recommended: Which of `options`, from 0
             ///   - kind: `approval` is for what spends money or can't be undone
+            ///   - permits: Which of `options` allows it, from 0
             ///   - decision:
             package init(
                 id: Swift.Int,
@@ -706,6 +719,7 @@ extension Components {
                 options: [Swift.String],
                 recommended: Swift.Int? = nil,
                 kind: Components.Schemas.Question.KindPayload,
+                permits: Swift.Int? = nil,
                 decision: Swift.Int? = nil
             ) {
                 self.id = id
@@ -714,6 +728,7 @@ extension Components {
                 self.options = options
                 self.recommended = recommended
                 self.kind = kind
+                self.permits = permits
                 self.decision = decision
             }
             package enum CodingKeys: String, CodingKey {
@@ -723,6 +738,7 @@ extension Components {
                 case options
                 case recommended
                 case kind
+                case permits
                 case decision
             }
         }
@@ -1821,15 +1837,25 @@ extension Components {
             package struct DetailPayload: Codable, Hashable, Sendable {
                 /// - Remark: Generated from `#/components/schemas/NotedEvent/detail/note`.
                 package var note: Swift.String
+                /// What the developer has to do themselves. It is over with the next note, or when the session lets go
+                ///
+                /// - Remark: Generated from `#/components/schemas/NotedEvent/detail/needs`.
+                package var needs: Swift.String?
                 /// Creates a new `DetailPayload`.
                 ///
                 /// - Parameters:
                 ///   - note:
-                package init(note: Swift.String) {
+                ///   - needs: What the developer has to do themselves. It is over with the next note, or when the session lets go
+                package init(
+                    note: Swift.String,
+                    needs: Swift.String? = nil
+                ) {
                     self.note = note
+                    self.needs = needs
                 }
                 package enum CodingKeys: String, CodingKey {
                     case note
+                    case needs
                 }
             }
             /// - Remark: Generated from `#/components/schemas/NotedEvent/detail`.
@@ -1910,6 +1936,10 @@ extension Components {
                 ///
                 /// - Remark: Generated from `#/components/schemas/AskedEvent/detail/kind`.
                 package var kind: Components.Schemas.AskedEvent.DetailPayload.KindPayload
+                /// Which of `options` allows it, from 0
+                ///
+                /// - Remark: Generated from `#/components/schemas/AskedEvent/detail/permits`.
+                package var permits: Swift.Int?
                 /// Creates a new `DetailPayload`.
                 ///
                 /// - Parameters:
@@ -1918,18 +1948,21 @@ extension Components {
                 ///   - options:
                 ///   - recommended: Which of `options`, from 0
                 ///   - kind: `approval` is for what spends money or can't be undone
+                ///   - permits: Which of `options` allows it, from 0
                 package init(
                     question: Swift.Int,
                     words: Swift.String,
                     options: [Swift.String],
                     recommended: Swift.Int? = nil,
-                    kind: Components.Schemas.AskedEvent.DetailPayload.KindPayload
+                    kind: Components.Schemas.AskedEvent.DetailPayload.KindPayload,
+                    permits: Swift.Int? = nil
                 ) {
                     self.question = question
                     self.words = words
                     self.options = options
                     self.recommended = recommended
                     self.kind = kind
+                    self.permits = permits
                 }
                 package enum CodingKeys: String, CodingKey {
                     case question
@@ -1937,6 +1970,7 @@ extension Components {
                     case options
                     case recommended
                     case kind
+                    case permits
                 }
             }
             /// - Remark: Generated from `#/components/schemas/AskedEvent/detail`.
@@ -2010,6 +2044,10 @@ extension Components {
                 package var question: Swift.Int?
                 /// - Remark: Generated from `#/components/schemas/DecidedEvent/detail/replaces`.
                 package var replaces: Swift.Int?
+                /// The developer allowed something. There only when they did
+                ///
+                /// - Remark: Generated from `#/components/schemas/DecidedEvent/detail/isPermission`.
+                package var isPermission: Swift.Bool?
                 /// Creates a new `DetailPayload`.
                 ///
                 /// - Parameters:
@@ -2020,6 +2058,7 @@ extension Components {
                 ///   - quote:
                 ///   - question:
                 ///   - replaces:
+                ///   - isPermission: The developer allowed something. There only when they did
                 package init(
                     decision: Swift.Int,
                     what: Swift.String,
@@ -2027,7 +2066,8 @@ extension Components {
                     source: Components.Schemas.Source,
                     quote: Swift.String? = nil,
                     question: Swift.Int? = nil,
-                    replaces: Swift.Int? = nil
+                    replaces: Swift.Int? = nil,
+                    isPermission: Swift.Bool? = nil
                 ) {
                     self.decision = decision
                     self.what = what
@@ -2036,6 +2076,7 @@ extension Components {
                     self.quote = quote
                     self.question = question
                     self.replaces = replaces
+                    self.isPermission = isPermission
                 }
                 package enum CodingKeys: String, CodingKey {
                     case decision
@@ -2045,6 +2086,7 @@ extension Components {
                     case quote
                     case question
                     case replaces
+                    case isPermission
                 }
             }
             /// - Remark: Generated from `#/components/schemas/DecidedEvent/detail`.

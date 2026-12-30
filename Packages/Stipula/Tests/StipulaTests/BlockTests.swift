@@ -173,7 +173,9 @@ struct BlockTests {
   }
   @Test(arguments: [
     ("One line\nand another", "One line"), ("- a **point**\n- another", "a point"),
-    ("```\ncode\n```\n# A `title`\nwords", "A title"), ("> said", "said"), ("---", nil),
+    ("```\ncode\n```\n# A `title`\nwords", "words"),
+    ("## A `title`", "A title"), ("---\n## 概要\n\n- なぜ\n\n## ゴール", "なぜ"), ("> said", "said"),
+    ("---", nil),
   ])
   func `gives the first line without its marks`(text: String, line: String?) {
     #expect(Block.firstLine(of: text) == line)

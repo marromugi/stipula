@@ -94,4 +94,8 @@ export const MIGRATIONS = [
   `
   ALTER TABLE claims ADD COLUMN branchUrl TEXT;
   `,
+  `
+  ALTER TABLE decisions ADD COLUMN isPermission INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE questions ADD COLUMN permits INTEGER;
+  `,
 ];

@@ -839,7 +839,7 @@ describe("the history", () => {
   });
 
   it("is kept, with who is on a task, when what is stored gains a page for each branch", async () => {
-    const [added] = MIGRATIONS.splice(2);
+    const added = MIGRATIONS.splice(2);
     const older = exports.TaskStore.getByName(`test-${count++}`);
     await older.addProject("app", "App");
     await older.addTask({ project: "app", title: "T", words: "W" });
@@ -849,11 +849,34 @@ describe("the history", () => {
         "INSERT INTO claims (task, session, branch, touches) VALUES ('app-1', 'first', 'sort', '[]')",
       );
     });
-    if (added) MIGRATIONS.push(added);
+    MIGRATIONS.push(...added);
     await evictDurableObject(older);
     const holder = { claim: 1, session: "first", branch: "sort", branchUrl: null };
     expect((await older.readTask("app-1"))?.holder).toMatchObject(holder);
     expect(await older.history()).toHaveLength(2);
+  });
+
+  it("tells what the developer allowed from what they decided", async () => {
+    await addTask();
+    await claim(first, "app-1");
+    const heard = { by: "heard", quote: "go ahead" } as const;
+    await store.decide(1, { what: "Merge it", why: "Asked", source: heard, isPermission: true });
+    const asked: Ask = { words: "Delete?", options: ["No", "Yes"], kind: "approval", permits: 1 };
+    for (const answer of ["Yes", "Yes\nbut not the tests", "No", "Yes, later"]) {
+      await store.ask(1, asked);
+      const question = (await store.openQuestions())[0];
+      await store.answer(question?.id ?? 0, answer);
+    }
+    await store.ask(1, { words: "Which?", options: ["A"], kind: "direction" });
+    await store.answer(5, "A");
+    const read = await store.readTask("app-1");
+    const allowed = ["Merge it", "Yes", "Yes\nbut not the tests"];
+    const permitted = read?.decisions.filter(({ isPermission }) => isPermission);
+    expect(permitted?.map(({ what }) => what)).toEqual(allowed);
+    const told = read?.history.flatMap((event) =>
+      event.kind === "decided" && event.detail.isPermission ? [event.detail.what] : [],
+    );
+    expect(told).toEqual(allowed);
   });
 
   it("and everything else are still there after the store is started again", async () => {

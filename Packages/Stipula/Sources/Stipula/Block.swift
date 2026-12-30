@@ -37,7 +37,10 @@ package nonisolated indirect enum Block: Equatable, Sendable {
   /// The same line, with where its links lead.
   package static func firstPieces(of text: String) -> [Piece]? {
     // A list asks for many at once, and what comes later never matters.
-    read(String(text.prefix(1000))).lazy.compactMap(\.firstLine).first
+    let blocks = read(String(text.prefix(1000)))
+    // A heading only says what kind of words come under it.
+    let words = blocks.filter { if case .heading = $0 { false } else { true } }
+    return words.lazy.compactMap(\.firstLine).first ?? blocks.lazy.compactMap(\.firstLine).first
   }
   private var firstLine: [Piece]? {
     switch self {

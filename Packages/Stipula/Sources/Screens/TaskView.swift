@@ -22,6 +22,7 @@ struct TaskView: View {
         }
         VStack(alignment: .leading, spacing: 20) {
           name(of: reading)
+          if reading.holder != nil, let needs = reading.note?.needs { NeedsCard(needs: needs) }
           now(in: reading)
         }
         .padding(.horizontal, 6)
@@ -102,7 +103,7 @@ struct TaskView: View {
     return HStack(alignment: .top, spacing: 14) {
       ProjectMark(project).accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 6) {
-        Text(reading.task.title).letters(.title).lineSpacing(3)
+        Text(reading.task.title).letters(.title).fontWeight(.semibold).lineSpacing(3)
           .fixedSize(horizontal: false, vertical: true)
           .accessibilityAddTraits(.isHeader)
         HStack(spacing: 14) {
@@ -120,29 +121,34 @@ struct TaskView: View {
     if questions.isEmpty {
       if let holder = reading.holder {
         let note = reading.note
-        line(
+        progress(
+          words("Progress"), dot: .working, at: note?.at ?? holder.lastSeen,
           note.map { Block.firstPieces(of: $0.words) ?? [Piece(text: $0.words)] }
-            ?? [Piece(text: words("It has not said yet what it does."))],
-          at: note?.at ?? holder.lastSeen, dot: .working)
+            ?? [Piece(text: words("It has not said yet what it does."))])
       } else if reading.task.state == .proposed, let kind = reading.task.kind,
         let first = reading.history.first
       {
-        line([Piece(text: kind.title)], at: first.at, dot: nil)
+        progress(kind.title, dot: nil, at: first.at, [])
       }
     }
   }
 
-  private func line(_ pieces: [Piece], at time: Int64, dot: Paint?) -> some View {
+  private func progress(_ title: String, dot: Paint?, at time: Int64, _ said: [Piece])
+    -> some View
+  {
     VStack(spacing: 12) {
       Divider()
-      HStack(alignment: .firstTextBaseline, spacing: 10) {
-        if let dot { Dot(meaning: dot) }
-        Text(AttributedString(pieces)).lineLimit(2)
-        Spacer(minLength: 0)
-        Text(Date(milliseconds: time).ago).fixedSize().foregroundStyle(Quiet())
+      VStack(alignment: .leading, spacing: 6) {
+        HStack(spacing: 8) {
+          if let dot { Dot(meaning: dot) }
+          Text(title)
+          Spacer(minLength: 0)
+          Text(Date(milliseconds: time).ago).fixedSize()
+        }
+        .letters(.caption).foregroundStyle(Quiet())
+        if !said.isEmpty { Text(AttributedString(said)).letters(.row).lineSpacing(4).lineLimit(2) }
       }
-      .letters(.label)
-      .accessibilityElement(children: pieces.contains { $0.link != nil } ? .contain : .combine)
+      .accessibilityElement(children: said.contains { $0.link != nil } ? .contain : .combine)
       Divider()
     }
   }
@@ -210,6 +216,26 @@ struct TaskView: View {
         // Behind the keyboard too, whose corners are round.
         .ignoresSafeArea(edges: .bottom).allowsHitTesting(false)
     }
+  }
+}
+
+/// What the developer has to do themselves. They tell the session there, so nothing is pressed here.
+private struct NeedsCard: View {
+  let needs: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(spacing: 8) {
+        Icon(.bell, size: 18).foregroundStyle(Paint.waiting)
+        Text(words("For you to do")).letters(.heading).fontWeight(.semibold)
+          .accessibilityAddTraits(.isHeader)
+      }
+      MarkdownText(text: needs).letters(.row).lineSpacing(6).textSelection(.enabled)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(18)
+    .card()
+    .padding(.horizontal, -6)
   }
 }
 
@@ -394,17 +420,19 @@ private struct DecisionList: View {
       Notice(title: words("Nothing was decided yet"))
         .frame(maxWidth: .infinity, minHeight: 200)
     }
-    VStack(alignment: .leading, spacing: 16) {
-      ForEach(Array(decisions.enumerated()), id: \.element.id) { index, decision in
-        if index > 0 { Divider() }
-        HStack(alignment: .firstTextBaseline, spacing: 16) {
-          Text(verbatim: "\(index + 1)").letters(.title).monospacedDigit()
-            .frame(minWidth: 24, alignment: .leading)
-            .accessibilityHidden(true)
-          VStack(alignment: .leading, spacing: 4) {
+    VStack(alignment: .leading, spacing: 0) {
+      ForEach(decisions, id: \.id) { decision in
+        if decision.id != decisions.first?.id { EntryDivider() }
+        let choice = Choice(decision)
+        Entry(glyph: choice.glyph, paint: choice.paint) {
+          VStack(alignment: .leading, spacing: 8) {
+            Text(choice.title).letters(.caption).foregroundStyle(Quiet())
             MarkdownText(text: decision.what).letters(.row).lineSpacing(4)
-            MarkdownText(text: decision.why).letters(.label).lineSpacing(3)
-              .foregroundStyle(Quiet())
+            if !decision.why.isEmpty {
+              Text(words("Why")).letters(.caption).foregroundStyle(Quiet()).padding(.top, 8)
+              MarkdownText(text: decision.why).letters(.row).lineSpacing(4)
+                .foregroundStyle(Quiet())
+            }
           }
           .textSelection(.enabled)
         }

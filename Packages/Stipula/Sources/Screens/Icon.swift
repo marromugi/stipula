@@ -5,6 +5,7 @@ import SwiftUI
 enum Glyph: String, CaseIterable {
   case home, projects, done, search, agent, mac, cloud, branch, words, decision, history
   case add, change, polish, recommended
+  case note, bell, question, permission, start, stop, wait, warning, dropped
 
   fileprivate var systemName: String {
     switch self {
@@ -23,6 +24,15 @@ enum Glyph: String, CaseIterable {
     case .change: "pencil"
     case .polish: "drop.fill"
     case .recommended: "star.fill"
+    case .note: "note.text"
+    case .bell: "bell.fill"
+    case .question: "questionmark.circle.fill"
+    case .permission: "checkmark.shield.fill"
+    case .start: "play.fill"
+    case .stop: "stop.fill"
+    case .wait: "hourglass"
+    case .warning: "exclamationmark.triangle.fill"
+    case .dropped: "xmark"
     }
   }
 

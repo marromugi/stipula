@@ -200,6 +200,11 @@ it("tells the developer's words from the session's own", async () => {
   const made = { claim: 1, what: "Use an index", why: "Faster" };
   await call("record_decision", made);
   await call("record_decision", { ...made, quote: "use it", settles: { decision: 1 } });
+  const note = { note: "Opened it", needs: "Look at it" };
+  await call("check_in", { claim: 1, ...note });
+  expect((await store.readTask("app-1"))?.history.at(-1)).toMatchObject({ detail: note });
+  await call("record_decision", { ...made, what: "Merge", quote: "go", is_permission: true });
+  expect((await store.readTask("app-1"))?.decisions.at(-1)).toMatchObject({ isPermission: true });
   await call("ask", { claim: 1, words: "Which order?", options: [], kind: "direction" });
   const heard = {
     claim: 1,
@@ -211,6 +216,7 @@ it("tells the developer's words from the session's own", async () => {
   await call("record_decision", heard);
   expect((await store.readTask("app-1"))?.decisions).toMatchObject([
     { what: made.what, why: made.why, source: "heard", quote: "use it", replaces: 1 },
+    { what: "Merge", why: made.why, source: "heard", quote: "go", isPermission: true },
     { what: "Newest", why: "As asked", source: "heard", quote: "newest" },
   ]);
   expect(await store.openQuestions()).toEqual([]);
@@ -259,10 +265,14 @@ it("takes nothing that is empty, out of range or half said, and writes nothing t
     refusal("ask", { ...asked, recommended: -1 }),
     refusal("ask", { ...asked, options: ["1", "2", "3", "4", "5", "6", "7"] }),
     refusal("ask", { ...asked, kind: "other" }),
+    refusal("ask", { ...asked, kind: "direction", permits: 0 }),
+    refusal("ask", { ...asked, kind: "approval", permits: 1 }),
+    refusal("record_decision", { ...made, is_permission: true }),
     refusal("claim_task", { ...claiming, session: { ...session, url: "javascript:alert(1)" } }),
     refusal("claim_task", { ...claiming, take_over: { claim: 1, why: "" } }),
     refusal("end_task", { claim: 1, outcome: "done", summary: "" }),
     refusal("check_in", { claim: 1, summary: "a note under another name" }),
+    refusal("check_in", { claim: 1, needs: "Merge it" }),
     refusal("record_decision", { ...made, qoute: "yes" }),
     refusal("wait_for", { claim: 1, on: {}, why: "?" }),
     refusal("wait_for", { claim: 1, on: { until: "tomorrow" }, why: "?" }),

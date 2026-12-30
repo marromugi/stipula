@@ -1,10 +1,12 @@
 import Stipula
 import SwiftUI
 
-/// How large letters are. None are bold: what matters more is larger, or darker.
+/// How large letters are. What matters more is larger, or darker. Only the title of a task and the
+/// headings in what was written are semibold, to be found at a glance.
 enum Letters: CGFloat {
   case title = 18
   case question = 16
+  case heading = 15
   case row = 14
   case label = 13
   case caption = 12
@@ -68,6 +70,7 @@ extension Paint {
   static let proposed = Paint(light: 0xD9267D, dark: 0xFF7AB8)
   static let finished = Paint(light: 0x0D9E45, dark: 0x33E06B)
   static let decided = Paint(light: 0x9433F0, dark: 0xC791FF)
+  static let allowed = Paint(light: 0x08796B, dark: 0x35D9C0)
 }
 
 /// What the main button is filled with, or what is written on it. On glass `.primary` and

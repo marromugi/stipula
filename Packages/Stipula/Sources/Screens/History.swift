@@ -8,7 +8,7 @@ struct HistoryList: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       ForEach(events, id: \.seq) { event in
-        if event.seq != events.first?.seq { Divider().padding(.leading, 22) }
+        if event.seq != events.first?.seq { EntryDivider() }
         EventRow(event: event)
       }
     }
@@ -21,37 +21,125 @@ private struct EventRow: View {
 
   var body: some View {
     let time = Date(milliseconds: event.at).stamp
-    HStack(alignment: .firstTextBaseline, spacing: 14) {
-      Circle().fill(event.paint.map(AnyShapeStyle.init) ?? AnyShapeStyle(Quiet()))
-        .frame(width: 8, height: 8)
-      VStack(alignment: .leading, spacing: 3) {
+    Entry(glyph: event.glyph, paint: event.paint) {
+      VStack(alignment: .leading, spacing: 8) {
         Group {
           if let written = event.written {
             MarkdownText(text: written).lineSpacing(4).textSelection(.enabled)
           } else {
-            Text(event.detail ?? event.title)
+            Text(event.detail ?? event.title).lineSpacing(4)
           }
         }
         .letters(.row)
-        Text(verbatim: event.detail == nil ? time : "\(event.title) · \(time)")
+        Text(verbatim: [event.caption, time].compactMap(\.self).joined(separator: " · "))
           .letters(.caption).foregroundStyle(Quiet())
       }
       .fixedSize(horizontal: false, vertical: true)
     }
-    .padding(.vertical, 12)
     // As one element, links in what was written could not be opened one by one.
     .accessibilityElement(children: event.written == nil ? .combine : .contain)
   }
 }
 
+/// What a list of what happened, or was decided, is made of: a sign, and the words beside it.
+struct Entry<Content: View>: View {
+  let glyph: Glyph
+  let paint: Paint?
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 14) {
+      Icon(glyph, size: 18)
+        .foregroundStyle(paint.map(AnyShapeStyle.init) ?? AnyShapeStyle(Quiet()))
+        // Its middle at the middle of the first line.
+        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+      content.frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .padding(.vertical, 16)
+  }
+}
+/// Begins where the words of an entry do.
+struct EntryDivider: View {
+  @ScaledMetric(relativeTo: .subheadline) private var icon = 18
+
+  var body: some View { Divider().padding(.leading, icon + 14) }
+}
+
+/// Who chose something, and whether it was to allow it.
+enum Choice {
+  case allowed, developers, sessions
+
+  init(_ decision: Decision) {
+    self.init(isPermission: decision.isPermission, isGuess: decision.source == .session)
+  }
+  fileprivate init(_ decided: Components.Schemas.DecidedEvent.DetailPayload) {
+    self.init(isPermission: decided.isPermission, isGuess: decided.source == .session)
+  }
+  private init(isPermission: Bool?, isGuess: Bool) {
+    self = isPermission == true ? .allowed : isGuess ? .sessions : .developers
+  }
+
+  var glyph: Glyph { self == .allowed ? .permission : .decision }
+  var paint: Paint? {
+    switch self {
+    case .allowed: .allowed
+    case .developers: .decided
+    case .sessions: nil
+    }
+  }
+  var title: String {
+    switch self {
+    case .allowed: words("You allowed it")
+    case .developers: words("You decided")
+    case .sessions: words("The session decided")
+    }
+  }
+}
+
 extension Event {
+  fileprivate var glyph: Glyph {
+    switch self {
+    case .projectAdded: .projects
+    case .taskAdded: .add
+    case .taskEdited: .change
+    case .stateChanged(let event):
+      switch event.detail.after {
+      case .proposed: .add
+      case .ready: .permission
+      case .done: .done
+      case .dropped: .dropped
+      }
+    case .claimed: .start
+    case .moved: .branch
+    case .overlapped: .warning
+    case .waitAdded, .waitRemoved: .wait
+    case .targetEnded(let event): event.detail.how == .done ? .done : .dropped
+    case .claimEnded: .stop
+    case .noted: .note
+    case .asked: .question
+    case .decided(let event): Choice(event.detail).glyph
+    }
+  }
   fileprivate var paint: Paint? {
     switch self {
     case .asked: .waiting
-    case .decided: .decided
+    case .decided(let event): Choice(event.detail).paint
     case .claimed: .working
-    case .stateChanged(let event): event.detail.after == .done ? .finished : nil
+    case .stateChanged(let event):
+      switch event.detail.after {
+      case .ready: .allowed
+      case .done: .finished
+      case .proposed, .dropped: nil
+      }
     default: nil
+    }
+  }
+  /// What stands before the time: what kind of thing it is, where the words over it don't say so.
+  fileprivate var caption: String? {
+    switch self {
+    case .decided(let event): Choice(event.detail).title
+    case .stateChanged(let event) where event.detail.after == .ready: words("You allowed it")
+    default: detail == nil ? nil : title
     }
   }
   var title: String {
@@ -62,7 +150,7 @@ extension Event {
     case .stateChanged(let event):
       switch event.detail.after {
       case .proposed: words("Proposed")
-      case .ready: words("Accepted")
+      case .ready: words("This task was accepted")
       case .done: words("Done")
       case .dropped: words("Dropped")
       }
@@ -98,7 +186,8 @@ extension Event {
     case .waitAdded(let event): event.detail.why
     case .waitRemoved(let event): event.detail.why
     case .claimEnded(let event): event.detail.why
-    case .noted(let event): event.detail.note
+    case .noted(let event):
+      [event.detail.note, event.detail.needs].compactMap(\.self).joined(separator: "\n\n")
     case .asked(let event): event.detail.words
     case .decided(let event): event.detail.what
     case .taskAdded, .stateChanged, .targetEnded: nil
