@@ -38,6 +38,23 @@ struct PastTests {
     let read = try JSONDecoder().decode([Event].self, from: all)
     #expect(read.questionsAnswered == [7: "Delete?"])
   }
+  @Test func `tells an agreement that was written again from one that overturns a decision`() throws
+  {
+    func decided(_ id: Int, by source: String, over old: Int? = nil) -> String {
+      let replaces = old.map { #","replaces":\#($0)"# } ?? ""
+      return event(
+        id, "decided",
+        #"{"decision":\#(id),"what":"Yes","why":"","source":"\#(source)"\#(replaces)}"#)
+    }
+    let events = [
+      decided(1, by: "session"), decided(2, by: "session", over: 1),
+      decided(3, by: "heard", over: 2), decided(4, by: "heard", over: 3),
+      decided(5, by: "developer", over: 4), decided(6, by: "heard"),
+    ]
+    let all = Data("[\(events.joined(separator: ","))]".utf8)
+    let read = try JSONDecoder().decode([Event].self, from: all)
+    #expect(read.agreementsRewritten == [4, 5])
+  }
   @Test func `asks for something until the session says more or lets go`() throws {
     func after(_ events: String...) throws -> Past.Note? {
       let asks = [
@@ -116,7 +133,7 @@ struct PastTests {
       event(5, "noted", #"{"note":"Testing"}"#),
     ]
     let json =
-      #"{"task":{"id":"app-1","project":"app","title":"A task","words":"Do it","version":1,"state":"ready"},"waits":[],"decisions":[],"questions":[],"history":[\#(history.joined(separator: ","))]}"#
+      #"{"task":{"id":"app-1","project":"app","title":"A task","words":"Do it","version":1,"state":"ready"},"waits":[],"agreements":[],"decisions":[],"questions":[],"history":[\#(history.joined(separator: ","))]}"#
     let reading = try JSONDecoder().decode(TaskReading.self, from: Data(json.utf8))
     #expect(reading.note == .init(words: "Testing", at: 5000))
   }

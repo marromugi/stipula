@@ -275,9 +275,9 @@ private struct BarButtonStyle: ButtonStyle {
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-      .letters(.row).lineLimit(1)
+      .letters(.row).lineLimit(1).minimumScaleFactor(0.75)
       .foregroundStyle(isMain ? AnyShapeStyle(Ink(isOnButton: true)) : AnyShapeStyle(.primary))
-      .padding(.horizontal, 16)
+      .padding(.horizontal, 12)
       .frame(maxWidth: .infinity, minHeight: 48)
       .background(
         isMain ? AnyShapeStyle(Ink()) : AnyShapeStyle(Paint(light: 0xE4E4E8, dark: 0x3A3A40)),
@@ -341,18 +341,20 @@ private enum Status {
 
 /// What of a task is not needed at first sight.
 enum TaskPart: CaseIterable, Identifiable {
-  case decisions, history
+  case agreements, decisions, history
   var id: Self { self }
 
   var title: String {
     switch self {
+    case .agreements: words("Agreements")
     case .decisions: words("Decisions")
     case .history: words("History")
     }
   }
   @ViewBuilder var icon: some View {
     switch self {
-    case .decisions: Icon(.decision).foregroundStyle(Paint.decided)
+    case .agreements: Icon(.agreement).foregroundStyle(Paint.agreed)
+    case .decisions: Icon(.decision)
     case .history: Icon(.history)
     }
   }
@@ -371,11 +373,12 @@ private struct PartSheet: View {
     ScrollView {
       Group {
         switch part {
-        case .decisions:
-          DecisionList(decisions: reading.decisions, answered: reading.history.questionsAnswered)
+        case .agreements: AgreementList(reading: reading)
+        case .decisions: DecisionList(decisions: reading.decisions)
         case .history:
           HistoryList(
-            events: reading.history.reversed(), answered: reading.history.questionsAnswered)
+            events: reading.history.reversed(), answered: reading.history.questionsAnswered,
+            rewritten: reading.history.agreementsRewritten)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -415,9 +418,86 @@ private struct PartSheet: View {
   }
 }
 
+/// What the person agreed to: first what a session understood, and under it the words it rests on.
+private struct AgreementList: View {
+  let reading: TaskReading
+
+  var body: some View {
+    let answered = reading.history.questionsAnswered
+    if reading.agreements.isEmpty {
+      Notice(title: words("Nothing was agreed yet"))
+        .frame(maxWidth: .infinity, minHeight: 200)
+    }
+    VStack(alignment: .leading, spacing: 0) {
+      ForEach(reading.agreements, id: \.id) { agreement in
+        if agreement.id != reading.agreements.first?.id { EntryDivider() }
+        let choice = Choice(agreement)
+        Entry(glyph: choice.glyph, paint: choice.paint) {
+          VStack(alignment: .leading, spacing: 8) {
+            if choice == .allowed {
+              Text(choice.title).letters(.caption).foregroundStyle(Quiet())
+            }
+            if let question = answered[agreement.id] { AnsweredLine(question: question) }
+            Chosen(what: agreement.what, why: agreement.why)
+            if let quote = agreement.quote {
+              Said(quote: quote, proposal: agreement.proposal).padding(.top, 8)
+            }
+            if let (place, page) = reading.placeToChange(agreement) {
+              SessionLink(place: place, page: page).padding(.top, 4)
+            }
+          }
+          .textSelection(.enabled)
+        }
+      }
+    }
+  }
+}
+
+/// The person's own words, and what they were an answer to.
+private struct Said: View {
+  let quote: String
+  let proposal: String?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      if let proposal {
+        Text(words("What the session proposed")).letters(.caption)
+        MarkdownText(text: proposal).letters(.label).lineSpacing(3).padding(.bottom, 6)
+      }
+      Text(words("Your words")).letters(.caption)
+      Text(verbatim: quote).letters(.label).lineSpacing(3)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    .foregroundStyle(Quiet())
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.horizontal, 14).padding(.vertical, 12)
+    .background(.primary.opacity(0.07), in: .rect(cornerRadius: 14))
+  }
+}
+
+/// To the session, where the person says what an agreement should have been.
+private struct SessionLink: View {
+  let place: String
+  let page: URL
+
+  var body: some View {
+    Link(destination: page) {
+      HStack(spacing: 8) {
+        Icon(Glyph(place: place), size: 16)
+        Text(words("Open its session"))
+      }
+      .letters(.label)
+      .padding(.horizontal, 16)
+      .frame(minHeight: 44)
+      .background(.primary.opacity(0.1), in: .capsule)
+      .contentShape(.capsule)
+    }
+    .buttonStyle(.plain)
+  }
+}
+
 private struct DecisionList: View {
   let decisions: [Decision]
-  let answered: [Int: String]
 
   var body: some View {
     if decisions.isEmpty {
@@ -427,21 +507,27 @@ private struct DecisionList: View {
     VStack(alignment: .leading, spacing: 0) {
       ForEach(decisions, id: \.id) { decision in
         if decision.id != decisions.first?.id { EntryDivider() }
-        let choice = Choice(decision)
-        Entry(glyph: choice.glyph, paint: choice.paint) {
+        Entry(glyph: Choice.sessions.glyph, paint: Choice.sessions.paint) {
           VStack(alignment: .leading, spacing: 8) {
-            Text(choice.title).letters(.caption).foregroundStyle(Quiet())
-            if let question = answered[decision.id] { AnsweredLine(question: question) }
-            MarkdownText(text: decision.what).letters(.row).lineSpacing(4)
-            if !decision.why.isEmpty {
-              Text(words("Why")).letters(.caption).foregroundStyle(Quiet()).padding(.top, 8)
-              MarkdownText(text: decision.why).letters(.row).lineSpacing(4)
-                .foregroundStyle(Quiet())
-            }
+            Chosen(what: decision.what, why: decision.why)
           }
           .textSelection(.enabled)
         }
       }
+    }
+  }
+}
+
+/// What was agreed or decided, and why.
+private struct Chosen: View {
+  let what: String
+  let why: String
+
+  var body: some View {
+    MarkdownText(text: what).letters(.row).lineSpacing(4)
+    if !why.isEmpty {
+      Text(words("Why")).letters(.caption).foregroundStyle(Quiet()).padding(.top, 8)
+      MarkdownText(text: why).letters(.row).lineSpacing(4).foregroundStyle(Quiet())
     }
   }
 }

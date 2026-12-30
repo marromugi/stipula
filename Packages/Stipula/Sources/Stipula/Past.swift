@@ -54,6 +54,18 @@ extension [Event] {
     }
     return answered
   }
+  /// The agreements that stand in the place of an earlier one, and not of what a session decided.
+  package var agreementsRewritten: Set<Int> {
+    var agreed: Set<Int> = []
+    var rewritten: Set<Int> = []
+    for case .decided(let event) in self where event.detail.source != .session {
+      if let old = event.detail.replaces, agreed.contains(old) {
+        rewritten.insert(event.detail.decision)
+      }
+      agreed.insert(event.detail.decision)
+    }
+    return rewritten
+  }
 }
 
 /// What the events so far say of the tasks, beyond how the open ones stand now.

@@ -5,12 +5,15 @@ import SwiftUI
 struct HistoryList: View {
   let events: [Event]
   let answered: [Int: String]
+  let rewritten: Set<Int>
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       ForEach(events, id: \.seq) { event in
         if event.seq != events.first?.seq { EntryDivider() }
-        EventRow(event: event, question: event.decision.flatMap { answered[$0] })
+        EventRow(
+          event: event, question: event.decision.flatMap { answered[$0] },
+          isRewritten: event.decision.map(rewritten.contains) ?? false)
       }
     }
   }
@@ -20,6 +23,11 @@ struct HistoryList: View {
 private struct EventRow: View {
   let event: Event
   let question: String?
+  let isRewritten: Bool
+
+  private var caption: String? {
+    isRewritten ? words("Agreed again, in place of an earlier one") : event.caption
+  }
 
   var body: some View {
     let time = Date(milliseconds: event.at).stamp
@@ -34,7 +42,7 @@ private struct EventRow: View {
           }
         }
         .letters(.row)
-        Text(verbatim: [event.caption, time].compactMap(\.self).joined(separator: " · "))
+        Text(verbatim: [caption, time].compactMap(\.self).joined(separator: " · "))
           .letters(.caption).foregroundStyle(Quiet())
       }
       .fixedSize(horizontal: false, vertical: true)
@@ -79,32 +87,34 @@ struct EntryDivider: View {
   var body: some View { Divider().padding(.leading, icon + 14) }
 }
 
-/// Who chose something, and whether it was to allow it.
+/// Whether the person agreed to something, allowed it, or a session chose it by itself.
 enum Choice {
-  case allowed, developers, sessions
+  case allowed, agreed, sessions
 
-  init(_ decision: Decision) {
-    self.init(isPermission: decision.isPermission, isGuess: decision.source == .session)
-  }
+  init(_ agreement: Agreement) { self = agreement.isPermission == true ? .allowed : .agreed }
   fileprivate init(_ decided: DecidedEvent.DetailPayload) {
-    self.init(isPermission: decided.isPermission, isGuess: decided.source == .session)
-  }
-  private init(isPermission: Bool?, isGuess: Bool) {
-    self = isPermission == true ? .allowed : isGuess ? .sessions : .developers
+    self =
+      decided.isPermission == true ? .allowed : decided.source == .session ? .sessions : .agreed
   }
 
-  var glyph: Glyph { self == .allowed ? .permission : .decision }
+  var glyph: Glyph {
+    switch self {
+    case .allowed: .permission
+    case .agreed: .agreement
+    case .sessions: .decision
+    }
+  }
   var paint: Paint? {
     switch self {
     case .allowed: .allowed
-    case .developers: .decided
+    case .agreed: .agreed
     case .sessions: nil
     }
   }
   var title: String {
     switch self {
     case .allowed: words("You allowed it")
-    case .developers: words("You decided")
+    case .agreed: words("Agreed with you")
     case .sessions: words("The session decided")
     }
   }
