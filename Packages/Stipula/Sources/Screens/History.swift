@@ -72,7 +72,7 @@ enum Choice {
   init(_ decision: Decision) {
     self.init(isPermission: decision.isPermission, isGuess: decision.source == .session)
   }
-  fileprivate init(_ decided: Components.Schemas.DecidedEvent.DetailPayload) {
+  fileprivate init(_ decided: DecidedEvent.DetailPayload) {
     self.init(isPermission: decided.isPermission, isGuess: decided.source == .session)
   }
   private init(isPermission: Bool?, isGuess: Bool) {

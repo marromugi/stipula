@@ -21,6 +21,7 @@ package typealias TaskReading = Components.Schemas.TaskReading
 package typealias Decision = Components.Schemas.Decision
 package typealias Wait = Components.Schemas.Wait
 package typealias Event = Components.Schemas.Event
+package typealias DecidedEvent = Components.Schemas.DecidedEvent
 
 /// Why something asked of the server didn't happen, by what the person can do about it.
 package nonisolated enum Trouble: Error, Equatable {
