@@ -487,7 +487,8 @@ private struct SessionLink: View {
         Text(words("Open its session"))
       }
       .letters(.label)
-      .padding(.horizontal, 16)
+      .padding(.horizontal, 16).padding(.vertical, 10)
+      .fixedSize(horizontal: false, vertical: true)
       .frame(minHeight: 44)
       .background(.primary.opacity(0.1), in: .capsule)
       .contentShape(.capsule)
