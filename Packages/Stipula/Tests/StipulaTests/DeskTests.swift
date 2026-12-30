@@ -196,7 +196,7 @@ struct DeskTests {
   @Test func `keeps an open task as it stands, newest read last`() async throws {
     let line = "GET /v1/tasks/app-1"
     func reading(_ state: String) -> String {
-      #"{"task":{"id":"app-1","project":"app","title":"A task","words":"Do it","version":1,"state":"\#(state)"},"waits":[],"decisions":[],"questions":[],"history":[]}"#
+      #"{"task":{"id":"app-1","project":"app","title":"A task","words":"Do it","version":1,"state":"\#(state)"},"waits":[],"agreements":[],"decisions":[],"questions":[],"history":[]}"#
     }
     let made = MadeUpServer([
       line: (200, reading("proposed")), "POST /v1/tasks/app-1/accept": (204, ""),

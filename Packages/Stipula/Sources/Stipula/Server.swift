@@ -18,6 +18,7 @@ package typealias ProjectLook = Components.Schemas.ProjectLook
 package typealias Kind = Components.Schemas.Kind
 package typealias OpenTask = Components.Schemas.OpenTask
 package typealias TaskReading = Components.Schemas.TaskReading
+package typealias Agreement = Components.Schemas.Agreement
 package typealias Decision = Components.Schemas.Decision
 package typealias Wait = Components.Schemas.Wait
 package typealias Event = Components.Schemas.Event

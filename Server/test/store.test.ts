@@ -683,7 +683,7 @@ describe("a question", () => {
     expect(await store.answer(question, "Newest after all")).toEqual(unseen);
     expect(await store.answer(question, "Newest after all", answered.decision)).toEqual(unseen);
     await store.answer(question, "Newest after all", oldest.decision);
-    expect((await store.readTask(task))?.decisions.map(({ what }) => what)).toEqual([
+    expect((await store.readTask(task))?.agreements.map(({ what }) => what)).toEqual([
       "Newest after all",
     ]);
   });
@@ -719,6 +719,45 @@ describe("a decision", () => {
       expect(await store.decide(held, { ...guess, settles })).toMatchObject({
         why: "notOfThisTask",
       });
+  });
+});
+
+describe("an agreement", () => {
+  const url = "https://example.com/first";
+  const heard = { by: "heard", quote: "yes", proposal: "Sort by date?" } as const;
+
+  it("names the session it was made with, whoever holds the task now", async () => {
+    const task = await addTask();
+    const held = await store.claimTask({ ...first, url }, { task, touches: [] });
+    if (!held.ok) throw new Error(held.why);
+    await store.decide(held.claim, { what: "By date", why: "Asked", source: heard });
+    const question = await ask(held.claim);
+    await store.endTask(held.claim, "released", "over to another");
+    await claim(second, task);
+    await store.answer(question, "Newest");
+    const session = { id: "first", place: "cloud", url };
+    expect((await store.readTask(task))?.agreements).toMatchObject([
+      { what: "By date", source: "heard", quote: "yes", proposal: "Sort by date?", session },
+      { what: "Newest", source: "developer", quote: null, session },
+    ]);
+  });
+
+  it("is what a choice with the developer's words was before there were agreements", async () => {
+    const added = MIGRATIONS.splice(4);
+    const older = exports.TaskStore.getByName(`test-${count++}`);
+    await older.addProject("app", "App");
+    await older.addTask({ project: "app", title: "T", words: "W" });
+    await runInDurableObject(older, (_, { storage }) => {
+      storage.sql.exec(
+        "INSERT INTO decisions (task, what, why, source, quote) VALUES ('app-1', 'By date', 'Asked', 'heard', 'yes'), ('app-1', 'Index', 'Fast', 'session', NULL)",
+      );
+    });
+    MIGRATIONS.push(...added);
+    await evictDurableObject(older);
+    expect(await older.readTask("app-1")).toMatchObject({
+      agreements: [{ id: 1, what: "By date", quote: "yes", proposal: null }],
+      decisions: [{ id: 2, what: "Index" }],
+    });
   });
 });
 
@@ -768,16 +807,20 @@ describe("the history", () => {
       questions: [{ id: 1, task: "app-2", ...asked, decision: 3 }],
     });
     expect(read?.decisions).toEqual([
+      { id: 1, task: "app-2", what: guess.what, why: guess.why, source: "session", replaces: null },
+    ]);
+    expect(read?.agreements).toEqual([
       {
-        id: 1,
+        id: 3,
         task: "app-2",
-        what: guess.what,
-        why: guess.why,
-        source: "session",
+        what: "Yes",
+        why: "",
+        source: "developer",
         quote: null,
-        replaces: null,
+        proposal: null,
+        replaces: 2,
+        session: { id: "first", place: "cloud", url: null },
       },
-      { id: 3, task: "app-2", what: "Yes", why: "", source: "developer", quote: null, replaces: 2 },
     ]);
 
     await store.endTask(2, "done", "sorted", last);
@@ -872,7 +915,7 @@ describe("the history", () => {
     await store.decide(1, { what: "Stop", why: "Late", source: heard, settles: { decision: 2 } });
     const read = await store.readTask("app-1");
     const allowed = ["Merge it", "Yes\nbut not the tests"];
-    const permitted = read?.decisions.filter(({ isPermission }) => isPermission);
+    const permitted = read?.agreements.filter(({ isPermission }) => isPermission);
     expect(permitted?.map(({ what }) => what)).toEqual(allowed);
     const told = read?.history.flatMap((event) =>
       event.kind === "decided" && event.detail.isPermission ? [event.detail.what] : [],

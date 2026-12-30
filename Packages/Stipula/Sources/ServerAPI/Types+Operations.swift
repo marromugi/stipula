@@ -5344,7 +5344,7 @@ package enum Operations {
                     self.body = body
                 }
             }
-            /// Kept as a decision
+            /// Kept as an agreement
             ///
             /// - Remark: Generated from `#/paths//v1/questions/{question}/answer/put(answerQuestion)/responses/200`.
             ///

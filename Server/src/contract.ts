@@ -172,18 +172,35 @@ const isPermission = z
   .boolean()
   .optional()
   .openapi({ description: "The developer allowed something. There only when they did" });
+const proposal = z
+  .string()
+  .optional()
+  .openapi({ description: "What the session had put to the developer, which the quote answers" });
+const chosen = {
+  id: Count,
+  task: z.string(),
+  what: z.string(),
+  why: z.string(),
+  source: Source,
+  replaces: Count.optional(),
+};
 const Decision = z
+  .object(chosen)
+  .openapi("Decision", { description: "What a session chose by itself" });
+const Agreement = z
   .object({
-    id: Count,
-    task: z.string(),
-    what: z.string(),
-    why: z.string(),
-    source: Source,
+    ...chosen,
     quote: z.string().optional(),
-    replaces: Count.optional(),
+    proposal,
     isPermission,
+    session: z
+      .object({ id: z.string(), place: z.string(), url: z.string().optional() })
+      .optional()
+      .openapi({ description: "Who they agreed on it with" }),
   })
-  .openapi("Decision");
+  .openapi("Agreement", {
+    description: "What the developer chose, with a session or as the answer to its question",
+  });
 
 const asked = {
   words: z.string(),
@@ -297,6 +314,7 @@ const Event = z
       why: z.string(),
       source: Source,
       quote: z.string().optional(),
+      proposal,
       question: Count.optional(),
       replaces: Count.optional(),
       isPermission,
@@ -308,6 +326,9 @@ export const TaskReading = z
     task: Task,
     holder: Holder.optional(),
     waits: z.array(Wait).openapi({ description: "Those that still hold it up" }),
+    agreements: z
+      .array(Agreement)
+      .openapi({ description: "Those that stand. They outweigh every decision" }),
     decisions: z.array(Decision).openapi({ description: "Those that stand" }),
     questions: z.array(Question),
     history: z.array(Event),

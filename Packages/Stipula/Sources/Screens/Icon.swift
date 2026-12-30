@@ -3,8 +3,8 @@ import SwiftUI
 /// What an image of the app stands for. The drawn ones may not be given on, so they are not in this
 /// repository: scripts/testflight adds them to the app. Without them the system's take their place.
 enum Glyph: String, CaseIterable {
-  case home, projects, done, search, agent, mac, cloud, branch, words, decision, history
-  case add, change, polish, recommended
+  case home, projects, done, search, agent, mac, cloud, branch, words, agreement, decision
+  case history, add, change, polish, recommended
   case note, bell, question, permission, start, stop, wait, warning, dropped
 
   fileprivate var systemName: String {
@@ -18,6 +18,7 @@ enum Glyph: String, CaseIterable {
     case .cloud: "cloud.fill"
     case .branch: "arrow.triangle.branch"
     case .words: "doc.text.fill"
+    case .agreement: "checkmark.bubble.fill"
     case .decision: "pin.fill"
     case .history: "clock.arrow.circlepath"
     case .add: "plus"

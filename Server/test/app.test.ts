@@ -225,7 +225,16 @@ it("answers a question, and again only over the answer that was seen", async () 
     200,
     {
       holder,
-      decisions: [{ id: 2, what: "Oldest", source: "developer", replaces: 1 }],
+      agreements: [
+        {
+          id: 2,
+          what: "Oldest",
+          source: "developer",
+          replaces: 1,
+          session: { id: "first", place: "cloud" },
+        },
+      ],
+      decisions: [],
       questions: [{ decision: 2 }],
     },
   ]);

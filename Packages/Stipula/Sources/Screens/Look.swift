@@ -69,7 +69,7 @@ extension Paint {
   static let working = Paint(light: 0x0A73FF, dark: 0x4DA6FF)
   static let proposed = Paint(light: 0xD9267D, dark: 0xFF7AB8)
   static let finished = Paint(light: 0x0D9E45, dark: 0x33E06B)
-  static let decided = Paint(light: 0x9433F0, dark: 0xC791FF)
+  static let agreed = Paint(light: 0x9433F0, dark: 0xC791FF)
   static let allowed = Paint(light: 0x08796B, dark: 0x35D9C0)
 }
 

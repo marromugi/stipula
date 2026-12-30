@@ -434,6 +434,13 @@
             },
             "description": "Those that still hold it up"
           },
+          "agreements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Agreement"
+            },
+            "description": "Those that stand. They outweigh every decision"
+          },
           "decisions": {
             "type": "array",
             "items": {
@@ -457,10 +464,83 @@
         "required": [
           "task",
           "waits",
+          "agreements",
           "decisions",
           "questions",
           "history"
         ]
+      },
+      "Agreement": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "task": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "replaces": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "quote": {
+            "type": "string"
+          },
+          "proposal": {
+            "type": "string",
+            "description": "What the session had put to the developer, which the quote answers"
+          },
+          "isPermission": {
+            "type": "boolean",
+            "description": "The developer allowed something. There only when they did"
+          },
+          "session": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "place": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "place"
+            ],
+            "description": "Who they agreed on it with"
+          }
+        },
+        "required": [
+          "id",
+          "task",
+          "what",
+          "why",
+          "source"
+        ],
+        "description": "What the developer chose, with a session or as the answer to its question"
+      },
+      "Source": {
+        "type": "string",
+        "enum": [
+          "developer",
+          "heard",
+          "session"
+        ],
+        "description": "`heard` was said to a session, whose quote holds the words"
       },
       "Decision": {
         "type": "object",
@@ -481,16 +561,9 @@
           "source": {
             "$ref": "#/components/schemas/Source"
           },
-          "quote": {
-            "type": "string"
-          },
           "replaces": {
             "type": "integer",
             "minimum": 0
-          },
-          "isPermission": {
-            "type": "boolean",
-            "description": "The developer allowed something. There only when they did"
           }
         },
         "required": [
@@ -499,16 +572,8 @@
           "what",
           "why",
           "source"
-        ]
-      },
-      "Source": {
-        "type": "string",
-        "enum": [
-          "developer",
-          "heard",
-          "session"
         ],
-        "description": "`heard` was said to a session, whose quote holds the words"
+        "description": "What a session chose by itself"
       },
       "Question": {
         "type": "object",
@@ -1422,6 +1487,10 @@
               },
               "quote": {
                 "type": "string"
+              },
+              "proposal": {
+                "type": "string",
+                "description": "What the session had put to the developer, which the quote answers"
               },
               "question": {
                 "type": "integer",
@@ -2833,7 +2902,7 @@
         },
         "responses": {
           "200": {
-            "description": "Kept as a decision",
+            "description": "Kept as an agreement",
             "content": {
               "application/json": {
                 "schema": {

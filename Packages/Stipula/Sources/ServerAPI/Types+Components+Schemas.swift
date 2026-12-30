@@ -560,6 +560,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/TaskReading/waits`.
             package var waits: [Components.Schemas.Wait]
+            /// Those that stand. They outweigh every decision
+            ///
+            /// - Remark: Generated from `#/components/schemas/TaskReading/agreements`.
+            package var agreements: [Components.Schemas.Agreement]
             /// Those that stand
             ///
             /// - Remark: Generated from `#/components/schemas/TaskReading/decisions`.
@@ -574,6 +578,7 @@ extension Components {
             ///   - task:
             ///   - holder:
             ///   - waits: Those that still hold it up
+            ///   - agreements: Those that stand. They outweigh every decision
             ///   - decisions: Those that stand
             ///   - questions:
             ///   - history:
@@ -581,6 +586,7 @@ extension Components {
                 task: Components.Schemas.Task,
                 holder: Components.Schemas.Holder? = nil,
                 waits: [Components.Schemas.Wait],
+                agreements: [Components.Schemas.Agreement],
                 decisions: [Components.Schemas.Decision],
                 questions: [Components.Schemas.Question],
                 history: [Components.Schemas.Event]
@@ -588,6 +594,7 @@ extension Components {
                 self.task = task
                 self.holder = holder
                 self.waits = waits
+                self.agreements = agreements
                 self.decisions = decisions
                 self.questions = questions
                 self.history = history
@@ -596,11 +603,132 @@ extension Components {
                 case task
                 case holder
                 case waits
+                case agreements
                 case decisions
                 case questions
                 case history
             }
         }
+        /// What the developer chose, with a session or as the answer to its question
+        ///
+        /// - Remark: Generated from `#/components/schemas/Agreement`.
+        package struct Agreement: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Agreement/id`.
+            package var id: Swift.Int
+            /// - Remark: Generated from `#/components/schemas/Agreement/task`.
+            package var task: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Agreement/what`.
+            package var what: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Agreement/why`.
+            package var why: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Agreement/source`.
+            package var source: Components.Schemas.Source
+            /// - Remark: Generated from `#/components/schemas/Agreement/replaces`.
+            package var replaces: Swift.Int?
+            /// - Remark: Generated from `#/components/schemas/Agreement/quote`.
+            package var quote: Swift.String?
+            /// What the session had put to the developer, which the quote answers
+            ///
+            /// - Remark: Generated from `#/components/schemas/Agreement/proposal`.
+            package var proposal: Swift.String?
+            /// The developer allowed something. There only when they did
+            ///
+            /// - Remark: Generated from `#/components/schemas/Agreement/isPermission`.
+            package var isPermission: Swift.Bool?
+            /// Who they agreed on it with
+            ///
+            /// - Remark: Generated from `#/components/schemas/Agreement/session`.
+            package struct SessionPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/Agreement/session/id`.
+                package var id: Swift.String
+                /// - Remark: Generated from `#/components/schemas/Agreement/session/place`.
+                package var place: Swift.String
+                /// - Remark: Generated from `#/components/schemas/Agreement/session/url`.
+                package var url: Swift.String?
+                /// Creates a new `SessionPayload`.
+                ///
+                /// - Parameters:
+                ///   - id:
+                ///   - place:
+                ///   - url:
+                package init(
+                    id: Swift.String,
+                    place: Swift.String,
+                    url: Swift.String? = nil
+                ) {
+                    self.id = id
+                    self.place = place
+                    self.url = url
+                }
+                package enum CodingKeys: String, CodingKey {
+                    case id
+                    case place
+                    case url
+                }
+            }
+            /// Who they agreed on it with
+            ///
+            /// - Remark: Generated from `#/components/schemas/Agreement/session`.
+            package var session: Components.Schemas.Agreement.SessionPayload?
+            /// Creates a new `Agreement`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - task:
+            ///   - what:
+            ///   - why:
+            ///   - source:
+            ///   - replaces:
+            ///   - quote:
+            ///   - proposal: What the session had put to the developer, which the quote answers
+            ///   - isPermission: The developer allowed something. There only when they did
+            ///   - session: Who they agreed on it with
+            package init(
+                id: Swift.Int,
+                task: Swift.String,
+                what: Swift.String,
+                why: Swift.String,
+                source: Components.Schemas.Source,
+                replaces: Swift.Int? = nil,
+                quote: Swift.String? = nil,
+                proposal: Swift.String? = nil,
+                isPermission: Swift.Bool? = nil,
+                session: Components.Schemas.Agreement.SessionPayload? = nil
+            ) {
+                self.id = id
+                self.task = task
+                self.what = what
+                self.why = why
+                self.source = source
+                self.replaces = replaces
+                self.quote = quote
+                self.proposal = proposal
+                self.isPermission = isPermission
+                self.session = session
+            }
+            package enum CodingKeys: String, CodingKey {
+                case id
+                case task
+                case what
+                case why
+                case source
+                case replaces
+                case quote
+                case proposal
+                case isPermission
+                case session
+            }
+        }
+        /// `heard` was said to a session, whose quote holds the words
+        ///
+        /// - Remark: Generated from `#/components/schemas/Source`.
+        @frozen package enum Source: String, Codable, Hashable, Sendable, CaseIterable {
+            case developer = "developer"
+            case heard = "heard"
+            case session = "session"
+        }
+        /// What a session chose by itself
+        ///
         /// - Remark: Generated from `#/components/schemas/Decision`.
         package struct Decision: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/Decision/id`.
@@ -613,14 +741,8 @@ extension Components {
             package var why: Swift.String
             /// - Remark: Generated from `#/components/schemas/Decision/source`.
             package var source: Components.Schemas.Source
-            /// - Remark: Generated from `#/components/schemas/Decision/quote`.
-            package var quote: Swift.String?
             /// - Remark: Generated from `#/components/schemas/Decision/replaces`.
             package var replaces: Swift.Int?
-            /// The developer allowed something. There only when they did
-            ///
-            /// - Remark: Generated from `#/components/schemas/Decision/isPermission`.
-            package var isPermission: Swift.Bool?
             /// Creates a new `Decision`.
             ///
             /// - Parameters:
@@ -629,27 +751,21 @@ extension Components {
             ///   - what:
             ///   - why:
             ///   - source:
-            ///   - quote:
             ///   - replaces:
-            ///   - isPermission: The developer allowed something. There only when they did
             package init(
                 id: Swift.Int,
                 task: Swift.String,
                 what: Swift.String,
                 why: Swift.String,
                 source: Components.Schemas.Source,
-                quote: Swift.String? = nil,
-                replaces: Swift.Int? = nil,
-                isPermission: Swift.Bool? = nil
+                replaces: Swift.Int? = nil
             ) {
                 self.id = id
                 self.task = task
                 self.what = what
                 self.why = why
                 self.source = source
-                self.quote = quote
                 self.replaces = replaces
-                self.isPermission = isPermission
             }
             package enum CodingKeys: String, CodingKey {
                 case id
@@ -657,18 +773,8 @@ extension Components {
                 case what
                 case why
                 case source
-                case quote
                 case replaces
-                case isPermission
             }
-        }
-        /// `heard` was said to a session, whose quote holds the words
-        ///
-        /// - Remark: Generated from `#/components/schemas/Source`.
-        @frozen package enum Source: String, Codable, Hashable, Sendable, CaseIterable {
-            case developer = "developer"
-            case heard = "heard"
-            case session = "session"
         }
         /// - Remark: Generated from `#/components/schemas/Question`.
         package struct Question: Codable, Hashable, Sendable {
@@ -2040,6 +2146,10 @@ extension Components {
                 package var source: Components.Schemas.Source
                 /// - Remark: Generated from `#/components/schemas/DecidedEvent/detail/quote`.
                 package var quote: Swift.String?
+                /// What the session had put to the developer, which the quote answers
+                ///
+                /// - Remark: Generated from `#/components/schemas/DecidedEvent/detail/proposal`.
+                package var proposal: Swift.String?
                 /// - Remark: Generated from `#/components/schemas/DecidedEvent/detail/question`.
                 package var question: Swift.Int?
                 /// - Remark: Generated from `#/components/schemas/DecidedEvent/detail/replaces`.
@@ -2056,6 +2166,7 @@ extension Components {
                 ///   - why:
                 ///   - source:
                 ///   - quote:
+                ///   - proposal: What the session had put to the developer, which the quote answers
                 ///   - question:
                 ///   - replaces:
                 ///   - isPermission: The developer allowed something. There only when they did
@@ -2065,6 +2176,7 @@ extension Components {
                     why: Swift.String,
                     source: Components.Schemas.Source,
                     quote: Swift.String? = nil,
+                    proposal: Swift.String? = nil,
                     question: Swift.Int? = nil,
                     replaces: Swift.Int? = nil,
                     isPermission: Swift.Bool? = nil
@@ -2074,6 +2186,7 @@ extension Components {
                     self.why = why
                     self.source = source
                     self.quote = quote
+                    self.proposal = proposal
                     self.question = question
                     self.replaces = replaces
                     self.isPermission = isPermission
@@ -2084,6 +2197,7 @@ extension Components {
                     case why
                     case source
                     case quote
+                    case proposal
                     case question
                     case replaces
                     case isPermission

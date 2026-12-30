@@ -98,4 +98,7 @@ export const MIGRATIONS = [
   ALTER TABLE decisions ADD COLUMN allows INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE questions ADD COLUMN permits INTEGER;
   `,
+  `
+  ALTER TABLE decisions ADD COLUMN proposal TEXT;
+  `,
 ];

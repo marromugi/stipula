@@ -70,20 +70,28 @@ export type Wait = {
  * `branchUrl` is the page of the branch, there once the branch is on the remote.
  */
 export type Place = { branch?: string; branchUrl?: string; touches?: string[] };
-/** `heard` is the developer's answer as a session heard it in conversation, kept with their words. */
-export type Source = { by: "developer" } | { by: "session" } | { by: "heard"; quote: string };
-/** What a new decision answers or overturns. A question's answer is overturned through either. */
+/**
+ * Whose choice something is. `heard` is the developer's, as a session heard it in conversation, kept with their words
+ * and with what the session had put to them, as a yes alone says nothing.
+ */
+export type Source =
+  | { by: "developer" }
+  | { by: "session" }
+  | { by: "heard"; quote: string; proposal?: string };
+/** What a new choice answers or overturns. Agreements and decisions are numbered together. A question's answer is overturned through either. */
 export type Settled = { question: number } | { decision: number };
-export type Decision = {
-  id: number;
-  task: string;
-  what: string;
-  why: string;
-  source: "developer" | "heard" | "session";
+type Chosen = { id: number; task: string; what: string; why: string; replaces: number | null };
+/** What a session chose by itself. */
+export type Decision = Chosen & { source: "session" };
+/** What the developer chose: with a session in conversation, or as the answer to its question. It outweighs every decision. */
+export type Agreement = Chosen & {
+  source: "developer" | "heard";
   quote: string | null;
-  replaces: number | null;
+  proposal: string | null;
   /** The developer allowed something. There only when they did. */
   isPermission?: true;
+  /** Who they agreed on it with. */
+  session?: { id: string; place: string; url: string | null };
 };
 export type Ask = {
   words: string;
@@ -119,6 +127,7 @@ type Happening =
         why: string;
         source: Source["by"];
         quote?: string;
+        proposal?: string;
         question?: number;
         replaces?: number;
         isPermission?: true;
@@ -140,6 +149,15 @@ type Held<What, Why extends string = never> =
   | ((Yes<What> | No<Why>) & { unread: Event[] })
   | (No<"ended"> & { holder?: Holder })
   | No<"notFound">;
+/** What a session writes down as chosen, by itself or by the developer. */
+type Choice = {
+  what: string;
+  why: string;
+  source: Exclude<Source, { by: "developer" }>;
+  settles?: Settled;
+  isPermission?: boolean;
+};
+type ChoiceRefused = "notOfThisTask" | "answeredAlready" | "replacedAlready" | "developersToAnswer";
 type WaitRefused = "notFound" | "overAlready" | "circular";
 type Claim = {
   id: number;
@@ -532,38 +550,28 @@ export class TaskStore extends DurableObject {
   }
   decide(
     claim: number,
-    decision: {
-      what: string;
-      why: string;
-      source: Exclude<Source, { by: "developer" }>;
-      settles?: Settled;
-      isPermission?: boolean;
-    },
+    choice: Choice,
     readTo?: number,
-  ): Held<
-    { decision: number },
-    "notOfThisTask" | "answeredAlready" | "replacedAlready" | "developersToAnswer"
-  > {
-    return this.hold(claim, readTo, ({ task, session }) => {
-      const { settles, source } = decision;
-      const isGuess = source.by === "session";
-      if (settles && "question" in settles) {
-        const question = this.question(settles.question);
-        if (question?.task !== task) return no("notOfThisTask");
-        if (question.decision !== null) return no("answeredAlready");
-        if (isGuess) return no("developersToAnswer");
-      }
-      if (settles && "decision" in settles) {
-        const old = this.first<Pick<Decision, "id" | "task" | "source">>(
-          "SELECT id, task, source FROM decisions WHERE id = ?",
-          settles.decision,
-        );
-        if (old?.task !== task) return no("notOfThisTask");
-        if (this.first("SELECT 1 FROM decisions WHERE replaces = ?", old.id))
-          return no("replacedAlready");
-        if (old.source !== "session" && isGuess) return no("developersToAnswer");
-      }
-      return { ok: true, decision: this.newDecision(writerOf(session), task, decision) };
+  ): Held<{ decision: number }, ChoiceRefused> {
+    return this.hold(claim, readTo, ({ task, session }) => this.choose(session, task, choice));
+  }
+  /** For what the developer said about a task that nobody holds. It can wait for others, and then can't be taken. */
+  agree(
+    session: Session,
+    id: string,
+    choice: Choice & { source: { by: "heard" } },
+  ):
+    | Yes<{ decision: number }>
+    | No<"notFound" | "over" | ChoiceRefused>
+    | (No<"taken"> & { holder: Holder }) {
+    return this.write(() => {
+      const task = this.task(id);
+      if (!task) return no("notFound");
+      if (isOver(task)) return no("over");
+      const holder = this.holder(id);
+      if (holder) return { ...no("taken"), holder };
+      this.meet(session);
+      return this.choose(session.id, id, choice);
     });
   }
   /** Not done while anything is unread, unanswered or waited for: the work may not be what is wanted any more. */
@@ -628,21 +636,16 @@ export class TaskStore extends DurableObject {
   }
   readTask(id: string) {
     const task = this.task(id);
-    return (
-      task && {
-        task,
-        holder: this.holder(id),
-        waits: this.waitsOf(id),
-        decisions: this.all<Omit<Decision, "isPermission"> & { allows: number }>(
-          "SELECT * FROM decisions WHERE task = ?1 AND id NOT IN (SELECT replaces FROM decisions WHERE replaces IS NOT NULL) ORDER BY id",
-          id,
-        ).map(({ allows, ...decision }): Decision =>
-          allows ? { ...decision, isPermission: true } : decision,
-        ),
-        questions: this.questionsWhere("task = ?", id),
-        history: this.eventsWhere("task = ?", id),
-      }
-    );
+    if (!task) return undefined;
+    const history = this.eventsWhere("task = ?", id);
+    return {
+      task,
+      holder: this.holder(id),
+      waits: this.waitsOf(id),
+      ...this.standing(id, history),
+      questions: this.questionsWhere("task = ?", id),
+      history,
+    };
   }
   openQuestions(): Question[] {
     return this.questionsWhere(
@@ -894,6 +897,69 @@ export class TaskStore extends DurableObject {
     for (const { wait, task } of waiting)
       this.record(writer, task, { kind: "targetEnded", detail: { wait, onTask: id, how: next } });
   }
+  /** What was chosen on a task and not overturned since. */
+  private standing(
+    task: string,
+    history: Event[],
+  ): { agreements: Agreement[]; decisions: Decision[] } {
+    type Row = Chosen &
+      Pick<Agreement, "quote" | "proposal"> & { source: Source["by"]; allows: number };
+    const agreements: Agreement[] = [];
+    const decisions: Decision[] = [];
+    for (const { source, quote, proposal, allows, ...chosen } of this.all<Row>(
+      "SELECT * FROM decisions WHERE task = ?1 AND id NOT IN (SELECT replaces FROM decisions WHERE replaces IS NOT NULL) ORDER BY id",
+      task,
+    )) {
+      if (source === "session") decisions.push({ ...chosen, source });
+      else {
+        const isPermission = allows ? { isPermission: true as const } : {};
+        const session = this.agreedWith(chosen.id, history);
+        agreements.push({ ...chosen, source, quote, proposal, ...isPermission, session });
+      }
+    }
+    return { agreements, decisions };
+  }
+  /** The session that wrote an agreement down, or that asked the question it answers. */
+  private agreedWith(agreement: number, history: Event[]): Agreement["session"] {
+    const made = history.find(
+      (event) => event.kind === "decided" && event.detail.decision === agreement,
+    );
+    if (made?.kind !== "decided") return undefined;
+    const { question } = made.detail;
+    const asked = history.find(
+      (event) => event.kind === "asked" && event.detail.question === question,
+    );
+    const writer = made.writer === DEVELOPER ? asked?.writer : made.writer;
+    return this.first<{ id: string; place: string; url: string | null }>(
+      "SELECT id, place, url FROM sessions WHERE ? = 'session:' || id",
+      writer ?? null,
+    );
+  }
+  private choose(
+    session: string,
+    task: string,
+    choice: Choice,
+  ): Yes<{ decision: number }> | No<ChoiceRefused> {
+    const { settles, source } = choice;
+    const isGuess = source.by === "session";
+    if (settles && "question" in settles) {
+      const question = this.question(settles.question);
+      if (question?.task !== task) return no("notOfThisTask");
+      if (question.decision !== null) return no("answeredAlready");
+      if (isGuess) return no("developersToAnswer");
+    }
+    if (settles && "decision" in settles) {
+      const old = this.first<Pick<Decision, "id" | "task" | "source">>(
+        "SELECT id, task, source FROM decisions WHERE id = ?",
+        settles.decision,
+      );
+      if (old?.task !== task) return no("notOfThisTask");
+      if (this.first("SELECT 1 FROM decisions WHERE replaces = ?", old.id))
+        return no("replacedAlready");
+      if (old.source !== "session" && isGuess) return no("developersToAnswer");
+    }
+    return { ok: true, decision: this.newDecision(writerOf(session), task, choice) };
+  }
   private newDecision(
     writer: string,
     task: string,
@@ -908,14 +974,16 @@ export class TaskStore extends DurableObject {
         : question === undefined
           ? undefined
           : (this.question(question)?.decision ?? undefined);
-    const quote = source.by === "heard" ? source.quote : undefined;
+    const { quote, proposal } =
+      source.by === "heard" ? source : { quote: undefined, proposal: undefined };
     const decision = this.insert(
-      "INSERT INTO decisions (task, what, why, source, quote, replaces, allows) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO decisions (task, what, why, source, quote, proposal, replaces, allows) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       task,
       what,
       why,
       source.by,
       quote ?? null,
+      proposal ?? null,
       replaces ?? null,
       isPermission ? 1 : 0,
     );
@@ -935,6 +1003,7 @@ export class TaskStore extends DurableObject {
         why,
         source: source.by,
         quote,
+        proposal,
         question: answers,
         replaces,
         isPermission,

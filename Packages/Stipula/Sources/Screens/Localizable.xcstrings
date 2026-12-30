@@ -100,17 +100,6 @@
         }
       }
     },
-    "You decided": {
-      "extractionState": "manual",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "あなたの決定"
-          }
-        }
-      }
-    },
     "“%@” is done": {
       "extractionState": "manual",
       "localizations": {
@@ -2725,6 +2714,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "サインアウトされました。"
+          }
+        }
+      }
+    },
+    "Agreements": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合意"
+          }
+        }
+      }
+    },
+    "Agreed with you": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合意"
+          }
+        }
+      }
+    },
+    "Agreed again, in place of an earlier one": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合意を書き直した"
+          }
+        }
+      }
+    },
+    "Nothing was agreed yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まだ合意はありません"
+          }
+        }
+      }
+    },
+    "Your words": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あなたの言葉"
+          }
+        }
+      }
+    },
+    "What the session proposed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェントの案"
           }
         }
       }

@@ -376,7 +376,7 @@ export function appFor(
       security,
       request: { params: z.object({ question: QuestionId }), ...body(AnswerInput) },
       responses: {
-        200: json("Kept as a decision", Answered),
+        200: json("Kept as an agreement", Answered),
         ...always,
         ...notFound,
         ...conflict("`changedSince`: it was answered since. `over`: its task has ended"),
