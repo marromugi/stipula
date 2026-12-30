@@ -8,7 +8,7 @@ const INSTRUCTIONS = `Stipula keeps the developer's tasks, and what was decided 
 2. Every answer to a call with your claim has "unread": what others changed on the task, in order. Follow it, then pass the highest "seq" you have read as "seen" in your next call. Until then it comes again.
 3. Call check_in before you start, with the paths you expect to change, before you open a pull request, and before you merge. overlaps, and an "overlapped" in unread, whose paths are the other session's, are sessions at work on the same paths: read their tasks before you change those.
 4. When something has to be done first, write it with propose_task, with your task as its parent so that it can start at once, or find its task, and call wait_for. Then stay if it is soon over, or let go with end_task and take another with next_task. A task can start again by itself once all it waits for is done. "targetEnded" in unread says that a task you wait for ended; "dropped" there means that it will never be done, so find another way and call stop_waiting. Nothing tells you when a moment has come: look at the time.
-5. Write what you decide by yourself with record_decision, and what you and the developer agree on in conversation with record_agreement, as soon as they said it. An agreement outweighs every decision, and a newer one an older one: stay within it, and when the work can't, ask. When they tell you that an agreement isn't what they meant, write it again, with settles. What only the developer can decide goes to ask: anything that spends money or can't be undone has the kind "approval".
+5. Write what you decide by yourself with record_decision, and what you and the developer agree on in conversation with record_agreement, as soon as they said it. An agreement outweighs every decision, and a newer one an older one: stay within it, and when the work can't, ask. When they tell you that an agreement isn't what they meant, write it again, with settles; on a task that is done, the change is a new task. What only the developer can decide goes to ask: anything that spends money or can't be undone has the kind "approval".
 6. Before you wait for anything, push your work and say in check_in how far it got, with branch and branch_url: another session may carry on from there, and the developer can look at it.
 7. Finish with end_task. It refuses "done" while something is unread, unanswered or waited for.
 
@@ -223,36 +223,50 @@ function toolsFor(store: DurableObjectStub<TaskStore>): McpServer {
     {
       ...writes,
       description:
-        "Keep what you and the developer agreed on in conversation, as the strongest ground for the work. An answer they gave in the app is an agreement already.",
-      inputSchema: z.strictObject({
-        claim,
-        seen,
-        what: text.describe(
-          "What was agreed, in your words and clear without the conversation. The developer reads this first, to see whether you understood them",
-        ),
-        why: text,
-        quote,
-        proposal: text
-          .optional()
-          .describe(
-            "What you had put to them, when the quote says little without it, as a yes does",
+        "Keep what you and the developer agreed on in conversation, as the strongest ground for the work. An answer they gave in the app is an agreement already. Give claim, or on a task that nobody holds, task and session.",
+      inputSchema: z
+        .strictObject({
+          claim: claim.optional(),
+          seen,
+          task: line.optional().describe("In place of claim, with session"),
+          session: session.optional(),
+          what: text.describe(
+            "What was agreed, in your words and clear without the conversation. The developer reads this first, to see whether you understood them",
           ),
-        settles: settles.optional(),
-        is_permission: isPermission.describe(
-          "They allowed something, such as a merge or a deletion. what says what",
+          why: text,
+          quote,
+          proposal: text
+            .optional()
+            .describe(
+              "What you had put to them, when the quote says little without it, as a yes does",
+            ),
+          settles: settles.optional(),
+          is_permission: isPermission.describe(
+            "They allowed something, such as a merge or a deletion. what says what",
+          ),
+        })
+        .refine(
+          ({ claim: held, task, session: who, seen: readTo }) =>
+            held === undefined
+              ? task !== undefined && who !== undefined && readTo === undefined
+              : task === undefined && who === undefined,
+          { error: "give either claim, or task and session" },
         ),
-      }),
     },
     async ({
       claim: held,
       seen: readTo,
+      task,
+      session: who,
       quote: said,
       proposal,
       is_permission: allowed,
       ...agreed
     }) => {
       const source = { by: "heard", quote: said, proposal } as const;
-      return answer(store.decide(held, { ...agreed, source, isPermission: allowed }, readTo));
+      const choice = { ...agreed, source, isPermission: allowed };
+      if (held !== undefined) return answer(store.decide(held, choice, readTo));
+      return answer(task && who ? store.agree(who, task, choice) : Promise.resolve(undefined));
     },
   );
   server.registerTool(

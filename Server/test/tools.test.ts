@@ -33,7 +33,7 @@ const refusal = async (name: string, input: object) =>
 const session = { id: "first", place: "cloud", url: "https://example.com/first" };
 const claiming = { session, task: "app-1", branch: "sort", touches: ["src/list"] };
 
-it("offers eleven tools, and says how to work with them", async () => {
+it("offers twelve tools, and says how to work with them", async () => {
   const { tools } = await client.listTools();
   expect(tools.map(({ name }) => name).toSorted()).toEqual([
     "ask",
@@ -280,6 +280,8 @@ it("takes nothing that is empty, out of range or half said, and writes nothing t
     refusal("ask", { ...asked, kind: "approval", permits: 1 }),
     refusal("record_decision", { ...made, is_permission: true }),
     refusal("record_agreement", made),
+    refusal("record_agreement", { ...made, quote: "yes", task: "app-1", session }),
+    refusal("record_agreement", { what: "A", why: "B", quote: "yes", task: "app-1" }),
     refusal("record_agreement", { ...made, quote: "yes", proposal: " " }),
     refusal("claim_task", { ...claiming, session: { ...session, url: "javascript:alert(1)" } }),
     refusal("claim_task", { ...claiming, take_over: { claim: 1, why: "" } }),
@@ -330,4 +332,32 @@ it("logs a bug by its kind, and tells nothing of what it said", async () => {
   expect(failed.isError).toBe(true);
   expect(JSON.stringify(failed)).not.toContain("events");
   expect(log.mock.calls).toEqual([[JSON.stringify({ event: "tool_failed", error: "Error" })]]);
+});
+
+it("writes an agreement again on a task that nobody holds, also while it waits", async () => {
+  await store.addTask({ project: "app", title: "First", words: "W" });
+  await call("claim_task", claiming);
+  const agreed = { what: "By date", why: "Asked", quote: "yes" };
+  await call("record_agreement", { claim: 1, ...agreed });
+  await call("wait_for", { claim: 1, on: { task: "app-2" }, why: "Needs it" });
+  const again = {
+    ...agreed,
+    task: "app-1",
+    session,
+    what: "By name",
+    quote: "by name, I meant",
+    settles: { decision: 1 },
+  };
+  expect(await call("record_agreement", again)).toMatchObject({ why: "taken" });
+  await call("end_task", { claim: 1, outcome: "released", summary: "waits" });
+  expect(await call("record_agreement", again)).toEqual({ ok: true, decision: 2 });
+  expect(await store.readTask("app-1")).toMatchObject({
+    agreements: [{ what: "By name", replaces: 1, session: { id: session.id } }],
+  });
+  await store.dropTask("app-1");
+  const later = { ...again, settles: { decision: 2 } };
+  expect(await call("record_agreement", later)).toEqual({ ok: false, why: "over" });
+  expect(await call("record_agreement", { ...later, task: "app-9" })).toMatchObject({
+    why: "notFound",
+  });
 });

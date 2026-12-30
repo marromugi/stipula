@@ -149,6 +149,15 @@ type Held<What, Why extends string = never> =
   | ((Yes<What> | No<Why>) & { unread: Event[] })
   | (No<"ended"> & { holder?: Holder })
   | No<"notFound">;
+/** What a session writes down as chosen, by itself or by the developer. */
+type Choice = {
+  what: string;
+  why: string;
+  source: Exclude<Source, { by: "developer" }>;
+  settles?: Settled;
+  isPermission?: boolean;
+};
+type ChoiceRefused = "notOfThisTask" | "answeredAlready" | "replacedAlready" | "developersToAnswer";
 type WaitRefused = "notFound" | "overAlready" | "circular";
 type Claim = {
   id: number;
@@ -541,38 +550,28 @@ export class TaskStore extends DurableObject {
   }
   decide(
     claim: number,
-    decision: {
-      what: string;
-      why: string;
-      source: Exclude<Source, { by: "developer" }>;
-      settles?: Settled;
-      isPermission?: boolean;
-    },
+    choice: Choice,
     readTo?: number,
-  ): Held<
-    { decision: number },
-    "notOfThisTask" | "answeredAlready" | "replacedAlready" | "developersToAnswer"
-  > {
-    return this.hold(claim, readTo, ({ task, session }) => {
-      const { settles, source } = decision;
-      const isGuess = source.by === "session";
-      if (settles && "question" in settles) {
-        const question = this.question(settles.question);
-        if (question?.task !== task) return no("notOfThisTask");
-        if (question.decision !== null) return no("answeredAlready");
-        if (isGuess) return no("developersToAnswer");
-      }
-      if (settles && "decision" in settles) {
-        const old = this.first<Pick<Decision, "id" | "task" | "source">>(
-          "SELECT id, task, source FROM decisions WHERE id = ?",
-          settles.decision,
-        );
-        if (old?.task !== task) return no("notOfThisTask");
-        if (this.first("SELECT 1 FROM decisions WHERE replaces = ?", old.id))
-          return no("replacedAlready");
-        if (old.source !== "session" && isGuess) return no("developersToAnswer");
-      }
-      return { ok: true, decision: this.newDecision(writerOf(session), task, decision) };
+  ): Held<{ decision: number }, ChoiceRefused> {
+    return this.hold(claim, readTo, ({ task, session }) => this.choose(session, task, choice));
+  }
+  /** For what the developer said about a task that nobody holds. It can wait for others, and then can't be taken. */
+  agree(
+    session: Session,
+    id: string,
+    choice: Choice & { source: { by: "heard" } },
+  ):
+    | Yes<{ decision: number }>
+    | No<"notFound" | "over" | ChoiceRefused>
+    | (No<"taken"> & { holder: Holder }) {
+    return this.write(() => {
+      const task = this.task(id);
+      if (!task) return no("notFound");
+      if (isOver(task)) return no("over");
+      const holder = this.holder(id);
+      if (holder) return { ...no("taken"), holder };
+      this.meet(session);
+      return this.choose(session.id, id, choice);
     });
   }
   /** Not done while anything is unread, unanswered or waited for: the work may not be what is wanted any more. */
@@ -935,6 +934,31 @@ export class TaskStore extends DurableObject {
       "SELECT id, place, url FROM sessions WHERE ? = 'session:' || id",
       writer ?? null,
     );
+  }
+  private choose(
+    session: string,
+    task: string,
+    choice: Choice,
+  ): Yes<{ decision: number }> | No<ChoiceRefused> {
+    const { settles, source } = choice;
+    const isGuess = source.by === "session";
+    if (settles && "question" in settles) {
+      const question = this.question(settles.question);
+      if (question?.task !== task) return no("notOfThisTask");
+      if (question.decision !== null) return no("answeredAlready");
+      if (isGuess) return no("developersToAnswer");
+    }
+    if (settles && "decision" in settles) {
+      const old = this.first<Pick<Decision, "id" | "task" | "source">>(
+        "SELECT id, task, source FROM decisions WHERE id = ?",
+        settles.decision,
+      );
+      if (old?.task !== task) return no("notOfThisTask");
+      if (this.first("SELECT 1 FROM decisions WHERE replaces = ?", old.id))
+        return no("replacedAlready");
+      if (old.source !== "session" && isGuess) return no("developersToAnswer");
+    }
+    return { ok: true, decision: this.newDecision(writerOf(session), task, choice) };
   }
   private newDecision(
     writer: string,
