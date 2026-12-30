@@ -27,7 +27,6 @@ struct BlockTests {
     "a_b_c と 2 * 3 * 4 と <id> と src/**/*.ts",
     "Is it 5 < 6 & 'so'?",
     "[決定]: 案Aにする\n[理由]: 速いから",
-    "[1]: https://example.com/spec",
     "9:00~10:00と13:00~14:00",
     "ファイル*.txtと*.md、Sources/**/字",
     "2*(3+4)*5 と f(**a)と g(**b)",
@@ -110,6 +109,21 @@ struct BlockTests {
   func `opens links to the web only`(text: String, shown: String) {
     #expect(paragraph(text) == shown)
   }
+  @Test(arguments: [
+    ("https://example.com/a_b をマージした", "https://example.com/a_b[https://example.com/a_b] をマージした"),
+    ("見る: https://example.com/a。次", "見る: https://example.com/a[https://example.com/a]。次"),
+    ("(https://example.com/a).", "(https://example.com/a[https://example.com/a])."),
+    ("https://example.com/a_(b)", "https://example.com/a_(b)[https://example.com/a_(b)]"),
+    ("https://a.jp/~b?c=1&d=2", "https://a.jp/~b?c=1&d=2[https://a.jp/~b?c=1&d=2]"),
+    ("[1]: https://example.com/spec", "[1]: https://example.com/spec[https://example.com/spec]"),
+    ("**https://example.com/a**", "https://example.com/a[bold https://example.com/a]"),
+    ("`https://example.com/a`", "https://example.com/a[code]"),
+    ("[https://a.jp/a](https://a.jp/b)", "https://a.jp/a[https://a.jp/b]"),
+    ("https:// と ftp://example.com", "https:// と ftp://example.com"),
+  ])
+  func `opens an address that is written out`(text: String, shown: String) {
+    #expect(paragraph(text) == shown)
+  }
   @Test func `finds a table's lines however they end`() {
     #expect(
       Block.read("一\r\n\r\n| a |\r\n|---|\r\n| **「1」**は |\r\n") == [
@@ -163,6 +177,10 @@ struct BlockTests {
   ])
   func `gives the first line without its marks`(text: String, line: String?) {
     #expect(Block.firstLine(of: text) == line)
+  }
+  @Test func `keeps the links of the first line`() {
+    let pieces = Block.firstPieces(of: "\n[PR 1](https://example.com/1) を**出した**\n次")
+    #expect(pieces.map(shown) == "PR 1[https://example.com/1] を出した[bold]")
   }
   @Test func `goes eight deep and shows the rest as it is written`() {
     func depth(_ blocks: [Block]) -> (Int, Block?) {

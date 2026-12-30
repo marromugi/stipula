@@ -25,14 +25,22 @@ private struct EventRow: View {
       Circle().fill(event.paint.map(AnyShapeStyle.init) ?? AnyShapeStyle(Quiet()))
         .frame(width: 8, height: 8)
       VStack(alignment: .leading, spacing: 3) {
-        Text(event.detail ?? event.title).letters(.row)
+        Group {
+          if let written = event.written {
+            MarkdownText(text: written).lineSpacing(4).textSelection(.enabled)
+          } else {
+            Text(event.detail ?? event.title)
+          }
+        }
+        .letters(.row)
         Text(verbatim: event.detail == nil ? time : "\(event.title) · \(time)")
           .letters(.caption).foregroundStyle(Quiet())
       }
       .fixedSize(horizontal: false, vertical: true)
     }
     .padding(.vertical, 12)
-    .accessibilityElement(children: .combine)
+    // As one element, links in what was written could not be opened one by one.
+    .accessibilityElement(children: event.written == nil ? .combine : .contain)
   }
 }
 
@@ -70,6 +78,13 @@ extension Event {
     case .noted: words("Note")
     case .asked: words("Question")
     case .decided: words("Decision")
+    }
+  }
+  /// What someone wrote in sentences, in Markdown. Names and paths are none.
+  fileprivate var written: String? {
+    switch self {
+    case .waitAdded, .waitRemoved, .claimEnded, .noted, .asked, .decided: detail
+    default: nil
     }
   }
   /// What was written with it.

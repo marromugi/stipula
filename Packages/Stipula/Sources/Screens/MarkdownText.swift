@@ -111,7 +111,7 @@ extension AttributedString {
     }
   }
 
-  fileprivate init(_ pieces: [Piece]) {
+  init(_ pieces: [Piece]) {
     self = pieces.reduce(into: AttributedString()) { text, piece in
       var added = AttributedString(piece.text)
       var intent: InlinePresentationIntent = []

@@ -121,28 +121,28 @@ struct TaskView: View {
       if let holder = reading.holder {
         let note = reading.note
         line(
-          note.map { Block.firstLine(of: $0.words) ?? $0.words }
-            ?? words("It has not said yet what it does."),
+          note.map { Block.firstPieces(of: $0.words) ?? [Piece(text: $0.words)] }
+            ?? [Piece(text: words("It has not said yet what it does."))],
           at: note?.at ?? holder.lastSeen, dot: .working)
       } else if reading.task.state == .proposed, let kind = reading.task.kind,
         let first = reading.history.first
       {
-        line(kind.title, at: first.at, dot: nil)
+        line([Piece(text: kind.title)], at: first.at, dot: nil)
       }
     }
   }
 
-  private func line(_ text: String, at time: Int64, dot: Paint?) -> some View {
+  private func line(_ pieces: [Piece], at time: Int64, dot: Paint?) -> some View {
     VStack(spacing: 12) {
       Divider()
       HStack(alignment: .firstTextBaseline, spacing: 10) {
         if let dot { Dot(meaning: dot) }
-        Text(text).lineLimit(2)
+        Text(AttributedString(pieces)).lineLimit(2)
         Spacer(minLength: 0)
         Text(Date(milliseconds: time).ago).fixedSize().foregroundStyle(Quiet())
       }
       .letters(.label)
-      .accessibilityElement(children: .combine)
+      .accessibilityElement(children: pieces.contains { $0.link != nil } ? .contain : .combine)
       Divider()
     }
   }
@@ -402,8 +402,9 @@ private struct DecisionList: View {
             .frame(minWidth: 24, alignment: .leading)
             .accessibilityHidden(true)
           VStack(alignment: .leading, spacing: 4) {
-            Text(decision.what).letters(.row)
-            Text(decision.why).letters(.label).foregroundStyle(Quiet())
+            MarkdownText(text: decision.what).letters(.row).lineSpacing(4)
+            MarkdownText(text: decision.why).letters(.label).lineSpacing(3)
+              .foregroundStyle(Quiet())
           }
           .textSelection(.enabled)
         }
