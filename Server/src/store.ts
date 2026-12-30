@@ -633,11 +633,11 @@ export class TaskStore extends DurableObject {
         task,
         holder: this.holder(id),
         waits: this.waitsOf(id),
-        decisions: this.all<Omit<Decision, "isPermission"> & { isPermission: number }>(
+        decisions: this.all<Omit<Decision, "isPermission"> & { allows: number }>(
           "SELECT * FROM decisions WHERE task = ?1 AND id NOT IN (SELECT replaces FROM decisions WHERE replaces IS NOT NULL) ORDER BY id",
           id,
-        ).map(({ isPermission, ...decision }): Decision =>
-          isPermission ? { ...decision, isPermission: true } : decision,
+        ).map(({ allows, ...decision }): Decision =>
+          allows ? { ...decision, isPermission: true } : decision,
         ),
         questions: this.questionsWhere("task = ?", id),
         history: this.eventsWhere("task = ?", id),
@@ -910,7 +910,7 @@ export class TaskStore extends DurableObject {
           : (this.question(question)?.decision ?? undefined);
     const quote = source.by === "heard" ? source.quote : undefined;
     const decision = this.insert(
-      "INSERT INTO decisions (task, what, why, source, quote, replaces, isPermission) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO decisions (task, what, why, source, quote, replaces, allows) VALUES (?, ?, ?, ?, ?, ?, ?)",
       task,
       what,
       why,
@@ -925,9 +925,20 @@ export class TaskStore extends DurableObject {
       question ?? null,
       replaces ?? null,
     );
+    // An answer that is overturned as a decision still answers its question.
+    const answers = this.questionsWhere("decision = ?", decision)[0]?.id;
     this.record(writer, task, {
       kind: "decided",
-      detail: { decision, what, why, source: source.by, quote, question, replaces, isPermission },
+      detail: {
+        decision,
+        what,
+        why,
+        source: source.by,
+        quote,
+        question: answers,
+        replaces,
+        isPermission,
+      },
     });
     return decision;
   }

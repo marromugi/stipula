@@ -68,7 +68,7 @@ struct AnsweredLine: View {
   let question: String
 
   var body: some View {
-    Text(Block.firstLine(of: question) ?? question)
+    Text(Block.firstLine(of: question) ?? question).lineLimit(2)
       .letters(.label).lineSpacing(3).foregroundStyle(Quiet())
   }
 }

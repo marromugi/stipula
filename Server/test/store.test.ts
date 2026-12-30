@@ -869,14 +869,16 @@ describe("the history", () => {
     }
     await store.ask(1, { words: "Which?", options: ["A"], kind: "direction" });
     await store.answer(5, "A");
+    await store.decide(1, { what: "Stop", why: "Late", source: heard, settles: { decision: 2 } });
     const read = await store.readTask("app-1");
-    const allowed = ["Merge it", "Yes", "Yes\nbut not the tests"];
+    const allowed = ["Merge it", "Yes\nbut not the tests"];
     const permitted = read?.decisions.filter(({ isPermission }) => isPermission);
     expect(permitted?.map(({ what }) => what)).toEqual(allowed);
     const told = read?.history.flatMap((event) =>
       event.kind === "decided" && event.detail.isPermission ? [event.detail.what] : [],
     );
-    expect(told).toEqual(allowed);
+    expect(told).toEqual(["Merge it", "Yes", "Yes\nbut not the tests"]);
+    expect(read?.history.at(-1)).toMatchObject({ detail: { what: "Stop", question: 1 } });
   });
 
   it("and everything else are still there after the store is started again", async () => {
