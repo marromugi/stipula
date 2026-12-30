@@ -128,8 +128,9 @@ struct StartedRow<Lead: View>: View {
   }
   private var doing: String? {
     // An old note may be of a session that has left since.
-    desk.unreadPast == nil
-      ? desk.past.notes[open.task.id].flatMap { Block.firstLine(of: $0.words) } : nil
+    guard desk.unreadPast == nil, let note = desk.past.notes[open.task.id] else { return nil }
+    return note.needs == nil
+      ? Block.firstLine(of: note.words) : words("Has something for you to do")
   }
 }
 

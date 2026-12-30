@@ -32,13 +32,19 @@ package nonisolated indirect enum Block: Equatable, Sendable {
 
   /// The first line of a text without its marks, to stand under a title.
   package static func firstLine(of text: String) -> String? {
-    // A list asks for many at once, and what comes later never matters.
-    read(String(text.prefix(1000))).lazy.compactMap(\.firstLine).first
+    firstPieces(of: text)?.map(\.text).joined()
   }
-  private var firstLine: String? {
+  /// The same line, with where its links lead.
+  package static func firstPieces(of text: String) -> [Piece]? {
+    // A list asks for many at once, and what comes later never matters.
+    let blocks = read(String(text.prefix(1000)))
+    // A heading only says what kind of words come under it.
+    let words = blocks.filter { if case .heading = $0 { false } else { true } }
+    return words.lazy.compactMap(\.firstLine).first ?? blocks.lazy.compactMap(\.firstLine).first
+  }
+  private var firstLine: [Piece]? {
     switch self {
-    case .heading(_, let pieces), .paragraph(let pieces):
-      pieces.map(\.text).joined().split(whereSeparator: \.isNewline).first.map(String.init)
+    case .heading(_, let pieces), .paragraph(let pieces): pieces.firstLine
     case .list(let items): items.lazy.flatMap(\.blocks).compactMap(\.firstLine).first
     case .quote(let blocks): blocks.lazy.compactMap(\.firstLine).first
     case .code, .rule: nil
@@ -59,6 +65,27 @@ package nonisolated struct Piece: Equatable, Sendable {
   package var text: String
   package var style: Style = []
   package var link: URL?
+
+  package init(text: String, style: Style = [], link: URL? = nil) {
+    self.text = text
+    self.style = style
+    self.link = link
+  }
+}
+
+extension [Piece] {
+  fileprivate nonisolated var firstLine: [Piece]? {
+    var line: [Piece] = []
+    for piece in self {
+      let parts = piece.text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+      for (index, part) in parts.enumerated() {
+        if index > 0 && !line.isEmpty { return line }
+        if part.isEmpty { continue }
+        line.append(Piece(text: String(part), style: piece.style, link: piece.link))
+      }
+    }
+    return line.isEmpty ? nil : line
+  }
 }
 
 private nonisolated struct Reader {
@@ -127,7 +154,7 @@ private nonisolated struct Reader {
       [Piece(text: text.asWritten(), style: style)]
     }
     switch markup {
-    case let text as Text: return plain(text.string)
+    case let text as Text: return text.string.asWritten().leadingToAddresses(style)
     case let code as InlineCode:
       return [Piece(text: code.code.asWritten(), style: style.union(.code))]
     case is SoftBreak, is LineBreak: return plain("\n")
@@ -153,6 +180,21 @@ private nonisolated struct Reader {
 }
 
 extension String {
+  /// An address of the web written out leads there. It ends before Japanese, which has no space there.
+  fileprivate nonisolated func leadingToAddresses(_ style: Piece.Style) -> [Piece] {
+    var pieces: [Piece] = []
+    var from = startIndex
+    for match in matches(of: #/https?://[A-Za-z0-9\-._~:/?#@!$&'()*+,;=%]+/#.ignoresCase()) {
+      let address = self[match.range].withoutEndOfSentence()
+      guard let url = URL(string: String(address)), url.host()?.isEmpty == false else { continue }
+      pieces.append(Piece(text: String(self[from..<address.startIndex]), style: style))
+      pieces.append(Piece(text: String(address), style: style, link: url))
+      from = address.endIndex
+    }
+    pieces.append(Piece(text: String(self[from...]), style: style))
+    return pieces.filter { !$0.text.isEmpty }
+  }
+
   /// `swift` of `swift:App.swift`, `swift title="App"` and `{.swift}`.
   fileprivate nonisolated func languageOfFence() -> String? {
     split { $0.isWhitespace || ":,{}".contains($0) }.first
@@ -161,6 +203,19 @@ extension String {
 }
 
 extension Substring {
+  /// An address without what the sentence around it ends with: `(https://example.com/a).`
+  fileprivate nonisolated func withoutEndOfSentence() -> Substring {
+    var kept = self
+    while let last = kept.last {
+      let isOutside =
+        last == ")"
+        ? kept.count { $0 == ")" } > kept.count { $0 == "(" } : ".,:;!?'*".contains(last)
+      guard isOutside else { break }
+      kept.removeLast()
+    }
+    return kept
+  }
+
   /// How many quotes and lists this line can be inside of. The parser goes one call deeper for
   /// each, and a line of `>` would run it out of stack.
   fileprivate nonisolated var nesting: Int {

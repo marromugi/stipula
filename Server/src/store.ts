@@ -82,6 +82,8 @@ export type Decision = {
   source: "developer" | "heard" | "session";
   quote: string | null;
   replaces: number | null;
+  /** The developer allowed something. There only when they did. */
+  isPermission?: true;
 };
 export type Ask = {
   words: string;
@@ -90,6 +92,8 @@ export type Ask = {
   recommended?: number;
   /** An approval is for what spends money or can't be undone. */
   kind: "direction" | "approval";
+  /** Which of `options` allows it. */
+  permits?: number;
 };
 export type Question = Ask & { id: number; task: string; decision: number | null };
 type Written = { title: string; words: string };
@@ -105,7 +109,7 @@ type Happening =
   | { kind: "targetEnded"; detail: { wait: number; onTask: string; how: "done" | "dropped" } }
   | { kind: "waitRemoved"; detail: { wait: number; why: string } }
   | { kind: "claimEnded"; detail: { claim: number; why: string } }
-  | { kind: "noted"; detail: { note: string } }
+  | { kind: "noted"; detail: { note: string; needs?: string } }
   | { kind: "asked"; detail: Ask & { question: number } }
   | {
       kind: "decided";
@@ -117,6 +121,7 @@ type Happening =
         quote?: string;
         question?: number;
         replaces?: number;
+        isPermission?: true;
       };
     };
 export type Event = Happening & {
@@ -174,6 +179,11 @@ const branchAfter = (
     branch,
     branchUrl: branchUrl ?? (isAnother ? undefined : (before.branchUrl ?? undefined)),
   };
+};
+/** What was written along with an option stands under it. */
+const isPermitted = ({ options, permits }: Ask, answer: string) => {
+  const option = permits === undefined ? undefined : options[permits];
+  return option !== undefined && (answer === option || answer.startsWith(`${option}\n`));
 };
 const writerOf = (session: string) => `session:${session}`;
 
@@ -304,6 +314,7 @@ export class TaskStore extends DurableObject {
           why: "",
           source: { by: "developer" },
           settles: { question },
+          isPermission: isPermitted(asked, what),
         }),
       };
     });
@@ -454,12 +465,12 @@ export class TaskStore extends DurableObject {
   checkIn(
     claim: number,
     readTo?: number,
-    { note, ...place }: Place & { note?: string } = {},
+    { note, needs, ...place }: Place & { note?: string; needs?: string } = {},
   ): Held<{ overlaps?: Holder[] }> {
     return this.hold(claim, readTo, (held): Yes<{ overlaps?: Holder[] }> => {
       const { id, task, session } = held;
       if (note !== undefined)
-        this.record(writerOf(session), task, { kind: "noted", detail: { note } });
+        this.record(writerOf(session), task, { kind: "noted", detail: { note, needs } });
       if (Object.values(place).every((said) => said === undefined)) return { ok: true };
       const { branch, branchUrl } = branchAfter(held, place);
       const touches = place.touches ?? touchesOf(held);
@@ -507,12 +518,13 @@ export class TaskStore extends DurableObject {
   ask(claim: number, ask: Ask, readTo?: number): Held<{ question: number }> {
     return this.hold(claim, readTo, ({ task, session }) => {
       const question = this.insert(
-        "INSERT INTO questions (task, words, options, recommended, kind) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO questions (task, words, options, recommended, kind, permits) VALUES (?, ?, ?, ?, ?, ?)",
         task,
         ask.words,
         JSON.stringify(ask.options),
         ask.recommended ?? null,
         ask.kind,
+        ask.permits ?? null,
       );
       this.record(writerOf(session), task, { kind: "asked", detail: { question, ...ask } });
       return { ok: true, question };
@@ -525,6 +537,7 @@ export class TaskStore extends DurableObject {
       why: string;
       source: Exclude<Source, { by: "developer" }>;
       settles?: Settled;
+      isPermission?: boolean;
     },
     readTo?: number,
   ): Held<
@@ -541,7 +554,10 @@ export class TaskStore extends DurableObject {
         if (isGuess) return no("developersToAnswer");
       }
       if (settles && "decision" in settles) {
-        const old = this.first<Decision>("SELECT * FROM decisions WHERE id = ?", settles.decision);
+        const old = this.first<Pick<Decision, "id" | "task" | "source">>(
+          "SELECT id, task, source FROM decisions WHERE id = ?",
+          settles.decision,
+        );
         if (old?.task !== task) return no("notOfThisTask");
         if (this.first("SELECT 1 FROM decisions WHERE replaces = ?", old.id))
           return no("replacedAlready");
@@ -617,9 +633,11 @@ export class TaskStore extends DurableObject {
         task,
         holder: this.holder(id),
         waits: this.waitsOf(id),
-        decisions: this.all<Decision>(
+        decisions: this.all<Omit<Decision, "isPermission"> & { allows: number }>(
           "SELECT * FROM decisions WHERE task = ?1 AND id NOT IN (SELECT replaces FROM decisions WHERE replaces IS NOT NULL) ORDER BY id",
           id,
+        ).map(({ allows, ...decision }): Decision =>
+          allows ? { ...decision, isPermission: true } : decision,
         ),
         questions: this.questionsWhere("task = ?", id),
         history: this.eventsWhere("task = ?", id),
@@ -689,15 +707,17 @@ export class TaskStore extends DurableObject {
     );
   }
   private questionsWhere(where: string, ...values: SqlStorageValue[]): Question[] {
-    type Row = Omit<Question, "options" | "recommended"> & {
+    type Row = Omit<Question, "options" | "recommended" | "permits"> & {
       options: string;
       recommended: number | null;
+      permits: number | null;
     };
     return this.all<Row>(`SELECT * FROM questions WHERE ${where} ORDER BY id`, ...values).map(
-      ({ options, recommended, ...question }) => ({
+      ({ options, recommended, permits, ...question }) => ({
         ...question,
         options: JSON.parse(options) as string[],
         recommended: recommended ?? undefined,
+        permits: permits ?? undefined,
       }),
     );
   }
@@ -877,9 +897,10 @@ export class TaskStore extends DurableObject {
   private newDecision(
     writer: string,
     task: string,
-    input: { what: string; why: string; source: Source; settles?: Settled },
+    input: { what: string; why: string; source: Source; settles?: Settled; isPermission?: boolean },
   ): number {
     const { what, why, source, settles } = input;
+    const isPermission = input.isPermission ? true : undefined;
     const question = settles && "question" in settles ? settles.question : undefined;
     const replaces =
       settles && "decision" in settles
@@ -889,13 +910,14 @@ export class TaskStore extends DurableObject {
           : (this.question(question)?.decision ?? undefined);
     const quote = source.by === "heard" ? source.quote : undefined;
     const decision = this.insert(
-      "INSERT INTO decisions (task, what, why, source, quote, replaces) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO decisions (task, what, why, source, quote, replaces, allows) VALUES (?, ?, ?, ?, ?, ?, ?)",
       task,
       what,
       why,
       source.by,
       quote ?? null,
       replaces ?? null,
+      isPermission ? 1 : 0,
     );
     this.sql.exec(
       "UPDATE questions SET decision = ?1 WHERE id = ?2 OR decision = ?3",
@@ -903,9 +925,20 @@ export class TaskStore extends DurableObject {
       question ?? null,
       replaces ?? null,
     );
+    // An answer that is overturned as a decision still answers its question.
+    const answers = this.questionsWhere("decision = ?", decision)[0]?.id;
     this.record(writer, task, {
       kind: "decided",
-      detail: { decision, what, why, source: source.by, quote, question, replaces },
+      detail: {
+        decision,
+        what,
+        why,
+        source: source.by,
+        quote,
+        question: answers,
+        replaces,
+        isPermission,
+      },
     });
     return decision;
   }

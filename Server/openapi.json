@@ -487,6 +487,10 @@
           "replaces": {
             "type": "integer",
             "minimum": 0
+          },
+          "isPermission": {
+            "type": "boolean",
+            "description": "The developer allowed something. There only when they did"
           }
         },
         "required": [
@@ -537,6 +541,11 @@
               "approval"
             ],
             "description": "`approval` is for what spends money or can't be undone"
+          },
+          "permits": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Which of `options` allows it, from 0"
           },
           "decision": {
             "type": "integer",
@@ -1273,6 +1282,10 @@
             "properties": {
               "note": {
                 "type": "string"
+              },
+              "needs": {
+                "type": "string",
+                "description": "What the developer has to do themselves. It is over with the next note, or when the session lets go"
               }
             },
             "required": [
@@ -1342,6 +1355,11 @@
                   "approval"
                 ],
                 "description": "`approval` is for what spends money or can't be undone"
+              },
+              "permits": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Which of `options` allows it, from 0"
               }
             },
             "required": [
@@ -1412,6 +1430,10 @@
               "replaces": {
                 "type": "integer",
                 "minimum": 0
+              },
+              "isPermission": {
+                "type": "boolean",
+                "description": "The developer allowed something. There only when they did"
               }
             },
             "required": [

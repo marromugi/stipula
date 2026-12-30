@@ -80,7 +80,7 @@ struct WaitingView: View {
     if !others.isEmpty {
       Rows(items: others, id: \.id) { question in
         NavigationLink(value: Screen.task(question.task)) {
-          Row(title: question.words, caption: desk.title(of: question.task), end: .chevron) {
+          Row(title: question.firstLine, caption: desk.title(of: question.task), end: .chevron) {
             ProjectMark(desk.project(of: question.task))
           }
         }

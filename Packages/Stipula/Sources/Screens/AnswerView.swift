@@ -177,13 +177,18 @@ private struct EvenRow: Layout {
   }
 }
 
+extension Question {
+  /// Its words in a list, without the marks of Markdown.
+  var firstLine: String { Block.firstLine(of: words) ?? words }
+}
+
 /// What a question is about, over its words.
 struct QuestionWords: View {
   let question: Question
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(question.words).letters(.question).lineSpacing(4)
+      MarkdownText(text: question.words).letters(.question).lineSpacing(4)
       if question.kind == .approval {
         Text(words("This spends money or can’t be undone."))
           .letters(.label).foregroundStyle(Quiet())

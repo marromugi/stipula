@@ -168,6 +168,10 @@ export const TaskEdit = z
 const Source = z
   .enum(["developer", "heard", "session"])
   .openapi("Source", { description: "`heard` was said to a session, whose quote holds the words" });
+const isPermission = z
+  .boolean()
+  .optional()
+  .openapi({ description: "The developer allowed something. There only when they did" });
 const Decision = z
   .object({
     id: Count,
@@ -177,6 +181,7 @@ const Decision = z
     source: Source,
     quote: z.string().optional(),
     replaces: Count.optional(),
+    isPermission,
   })
   .openapi("Decision");
 
@@ -187,6 +192,7 @@ const asked = {
   kind: z
     .enum(["direction", "approval"])
     .openapi({ description: "`approval` is for what spends money or can't be undone" }),
+  permits: Count.optional().openapi({ description: "Which of `options` allows it, from 0" }),
 };
 const Question = z
   .object({ id: Count, task: z.string(), ...asked, decision: Count.optional() })
@@ -274,7 +280,16 @@ const Event = z
     event("targetEnded", { wait: Count, onTask: z.string(), how: z.enum(["done", "dropped"]) }),
     event("waitRemoved", { wait: Count, why: z.string() }),
     event("claimEnded", { claim: Count, why: z.string() }),
-    event("noted", { note: z.string() }),
+    event("noted", {
+      note: z.string(),
+      needs: z
+        .string()
+        .optional()
+        .openapi({
+          description:
+            "What the developer has to do themselves. It is over with the next note, or when the session lets go",
+        }),
+    }),
     event("asked", { question: Count, ...asked }),
     event("decided", {
       decision: Count,
@@ -284,6 +299,7 @@ const Event = z
       quote: z.string().optional(),
       question: Count.optional(),
       replaces: Count.optional(),
+      isPermission,
     }),
   ])
   .openapi("Event");

@@ -23,6 +23,94 @@
         }
       }
     },
+    "For you to do": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あなたにやってほしいこと"
+          }
+        }
+      }
+    },
+    "Has something for you to do": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "やってほしいことがある"
+          }
+        }
+      }
+    },
+    "Progress": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "いまの進み"
+          }
+        }
+      }
+    },
+    "The session decided": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セッションの決定"
+          }
+        }
+      }
+    },
+    "This task was accepted": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このタスクを受けた"
+          }
+        }
+      }
+    },
+    "Why": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "理由"
+          }
+        }
+      }
+    },
+    "You allowed it": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あなたが許可"
+          }
+        }
+      }
+    },
+    "You decided": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あなたの決定"
+          }
+        }
+      }
+    },
     "“%@” is done": {
       "extractionState": "manual",
       "localizations": {
@@ -63,17 +151,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "始めてよいことにする"
-          }
-        }
-      }
-    },
-    "Accepted": {
-      "extractionState": "manual",
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "承認"
           }
         }
       }

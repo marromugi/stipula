@@ -26,6 +26,35 @@ private func read(_ made: MadeUpServer) async -> Desk {
 }
 
 struct PastTests {
+  @Test func `finds what each answer was given to`() throws {
+    let decided = #""what":"Yes","why":"","source":"developer""#
+    let events = [
+      event(1, "asked", #"{"question":4,"words":"Delete?","options":[],"kind":"approval"}"#),
+      event(2, "decided", #"{"decision":7,"question":4,\#(decided)}"#),
+      event(3, "decided", #"{"decision":8,\#(decided)}"#),
+      event(4, "decided", #"{"decision":9,"question":5,\#(decided)}"#),
+    ]
+    let all = Data("[\(events.joined(separator: ","))]".utf8)
+    let read = try JSONDecoder().decode([Event].self, from: all)
+    #expect(read.questionsAnswered == [7: "Delete?"])
+  }
+  @Test func `asks for something until the session says more or lets go`() throws {
+    func after(_ events: String...) throws -> Past.Note? {
+      let asks = [
+        event(1, "claimed", #"{"claim":1,"touches":[]}"#),
+        event(2, "noted", #"{"note":"Opened it","needs":"Look"}"#),
+      ]
+      var past = Past()
+      let all = "[\((asks + events).joined(separator: ","))]"
+      past.take(try JSONDecoder().decode([Event].self, from: Data(all.utf8)))
+      return past.notes["app-1"]
+    }
+    #expect(try after()?.needs == "Look")
+    let merged = try after(event(3, "noted", #"{"note":"Merged it"}"#))
+    #expect(merged?.words == "Merged it")
+    #expect(merged?.needs == nil)
+    #expect(try after(event(3, "claimEnded", #"{"claim":1,"why":"Gone"}"#)) == nil)
+  }
   @Test func `keeps what was finished, and when, under its last title`() async {
     let edited = #"{"before":{"title":"One","words":""},"after":{"title":"First","words":""}}"#
     let desk = await read(
