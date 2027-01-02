@@ -103,7 +103,7 @@ function toolsFor(store: DurableObjectStub<TaskStore>): McpServer {
     {
       ...writes,
       description:
-        'Add a project for tasks to belong to, only when the developer asked for it. Nobody can take it away or change its id later. "taken" means that a project with this id is there already.',
+        'Add a project for tasks to belong to, only when the developer asked for it. Nobody can take it away or change its id later. "taken" means that a project with this id is there already, which may be from a try of yours that failed.',
       inputSchema: z.strictObject({
         session: line.describe("Your session id"),
         id: ProjectId.describe(

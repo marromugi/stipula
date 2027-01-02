@@ -52,6 +52,8 @@ it("offers thirteen tools, and says how to work with them", async () => {
   ]);
   const reading = tools.filter(({ annotations }) => annotations?.readOnlyHint);
   expect(reading.map(({ name }) => name)).toEqual(["list_tasks", "read_task"]);
+  const destroying = tools.filter(({ annotations }) => annotations?.destructiveHint !== false);
+  expect(destroying).toEqual(reading);
   expect(client.getInstructions()).toContain("claim_task");
 });
 
@@ -275,6 +277,7 @@ it("adds a project, which takes tasks from then on", async () => {
     { id: "a".repeat(21) },
     { id: "new", name: " " },
     { id: "new", session: "" },
+    { id: "new", session: undefined },
   ])
     expect(await refusal("add_project", { ...added, ...wrong })).toBe(true);
   expect(await store.history()).toEqual(before);
