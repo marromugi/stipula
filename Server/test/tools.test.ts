@@ -33,9 +33,10 @@ const refusal = async (name: string, input: object) =>
 const session = { id: "first", place: "cloud", url: "https://example.com/first" };
 const claiming = { session, task: "app-1", branch: "sort", touches: ["src/list"] };
 
-it("offers twelve tools, and says how to work with them", async () => {
+it("offers thirteen tools, and says how to work with them", async () => {
   const { tools } = await client.listTools();
   expect(tools.map(({ name }) => name).toSorted()).toEqual([
+    "add_project",
     "ask",
     "check_in",
     "claim_task",
@@ -51,6 +52,8 @@ it("offers twelve tools, and says how to work with them", async () => {
   ]);
   const reading = tools.filter(({ annotations }) => annotations?.readOnlyHint);
   expect(reading.map(({ name }) => name)).toEqual(["list_tasks", "read_task"]);
+  const destroying = tools.filter(({ annotations }) => annotations?.destructiveHint !== false);
+  expect(destroying).toEqual(reading);
   expect(client.getInstructions()).toContain("claim_task");
 });
 
@@ -246,6 +249,41 @@ it("tells the developer's words from the session's own", async () => {
     { writer: "session:first", detail: { ...words, state: "proposed" } },
     { writer: "session:first", detail: { ...words, quote: "do it" } },
     { writer: "session:first", detail: { ...words, parent: "app-1" } },
+  ]);
+});
+
+it("adds a project, which takes tasks from then on", async () => {
+  const task = { session: "first", project: "other", title: "T", words: "W" };
+  expect(await call("propose_task", task)).toEqual({ ok: false, why: "noSuchProject" });
+  const added = { session: "first", id: "other", name: " Another " };
+  expect(await call("add_project", added)).toEqual({ ok: true });
+  expect((await store.history()).at(-1)).toMatchObject({
+    writer: "session:first",
+    task: null,
+    kind: "projectAdded",
+    detail: { id: "other", name: "Another" },
+  });
+  expect(await call("propose_task", task)).toMatchObject({ ok: true, task: "other-1" });
+
+  const before = await store.history();
+  expect(await call("add_project", { ...added, name: "Again" })).toEqual({
+    ok: false,
+    why: "taken",
+  });
+  for (const wrong of [
+    { id: "Other" },
+    { id: "my-app" },
+    { id: "1app" },
+    { id: "a".repeat(21) },
+    { id: "new", name: " " },
+    { id: "new", session: "" },
+    { id: "new", session: undefined },
+  ])
+    expect(await refusal("add_project", { ...added, ...wrong })).toBe(true);
+  expect(await store.history()).toEqual(before);
+  expect(await store.listProjects()).toEqual([
+    { id: "app", name: "App" },
+    { id: "other", name: "Another" },
   ]);
 });
 

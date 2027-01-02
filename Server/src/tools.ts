@@ -1,5 +1,6 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { ProjectId } from "./contract";
 import type { TaskStore } from "./store";
 
 const INSTRUCTIONS = `Stipula keeps the developer's tasks, and what was decided on them. The developer reads it on a phone.
@@ -96,6 +97,22 @@ function toolsFor(store: DurableObjectStub<TaskStore>): McpServer {
       inputSchema: z.strictObject({ task: line }),
     },
     async ({ task }) => answer(store.readTask(task)),
+  );
+  server.registerTool(
+    "add_project",
+    {
+      ...writes,
+      description:
+        'Add a project for tasks to belong to, only when the developer asked for it. Nobody can take it away or change its id later. "taken" means that a project with this id is there already, which may be from a try of yours that failed.',
+      inputSchema: z.strictObject({
+        session: line.describe("Your session id"),
+        id: ProjectId.describe(
+          "Stands before the number of each of its tasks, as app does in app-1. Up to 20 small letters and digits, a letter first. For a repository, its name without everything else",
+        ),
+        name: line.describe("What the developer calls it, shown in the app"),
+      }),
+    },
+    async ({ session: who, id, name }) => answer(store.addProject(id, name, who)),
   );
   server.registerTool(
     "propose_task",
