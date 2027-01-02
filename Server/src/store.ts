@@ -223,11 +223,13 @@ export class TaskStore extends DurableObject {
 
   // What the developer does.
 
-  addProject(id: string, name: string): Yes | No<"taken"> {
+  /** `session` is the one that adds it, when the developer does not do it themselves. */
+  addProject(id: string, name: string, session?: string): Yes | No<"taken"> {
     return this.write(() => {
       if (this.first("SELECT 1 FROM projects WHERE id = ?", id)) return no("taken");
       this.sql.exec("INSERT INTO projects (id, name) VALUES (?, ?)", id, name);
-      this.record(DEVELOPER, null, { kind: "projectAdded", detail: { id, name } });
+      const writer = session === undefined ? DEVELOPER : writerOf(session);
+      this.record(writer, null, { kind: "projectAdded", detail: { id, name } });
       return { ok: true };
     });
   }
